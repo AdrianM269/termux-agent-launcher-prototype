@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Fetch and verify pinned Termux beta test key
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/termux-testkey.jks"
+          upstream_build="$RUNNER_TEMP/termux-app-build.gradle"
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/termux/termux-app/v0.119.0-beta.3/app/testkey_untrusted.jks" \
+            --output "$key"
+          echo "a2ba19f2417de94dd3bdfb6ceece070cdc5f9b492af09cd5900058e860b18c7d  $key" | sha256sum --check
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/termux/termux-app/v0.119.0-beta.3/app/build.gradle" \
+            --output "$upstream_build"
+          python3 - "$upstream_build" <<'PY'
+          import os
+          import pathlib
+          import re
+          import sys
+
+          text = pathlib.Path(sys.argv[1]).read_text()
+          values = {}
+          for field, variable in (
+              ("keyAlias", "TERMUX_TEST_KEY_ALIAS"),
+              ("storePassword", "TERMUX_TEST_STORE_PASSWORD"),
+              ("keyPassword", "TERMUX_TEST_KEY_PASSWORD"),
+          ):
+              match = re.search(rf"^\s*{field}\s+['\"]([^'\"]+)['\"]\s*$", text, re.MULTILINE)
+              if match is None:
+                  raise SystemExit(f"Could not find {field} in pinned Termux build config")
+              values[variable] = match.group(1)
+
+          with pathlib.Path(os.environ["GITHUB_ENV"]).open("a") as env:
+              for variable, value in values.items():
+                  print("::add-mask::" + value)
+                  print(f"{variable}={value}", file=env)
+              print(f"TERMUX_TEST_KEYSTORE={pathlib.Path(sys.argv[1]).parent / 'termux-testkey.jks'}", file=env)
+          PY
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: termux-agent-launcher-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

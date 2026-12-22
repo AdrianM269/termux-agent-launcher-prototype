@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application"
+}
+
+def termuxKeyStore = System.getenv("TERMUX_TEST_KEYSTORE")
+def termuxKeyAlias = System.getenv("TERMUX_TEST_KEY_ALIAS")
+def termuxStorePassword = System.getenv("TERMUX_TEST_STORE_PASSWORD")
+def termuxKeyPassword = System.getenv("TERMUX_TEST_KEY_PASSWORD")
+def hasTermuxSigning = termuxKeyStore != null && !termuxKeyStore.isBlank()
+
+if (hasTermuxSigning && [termuxKeyAlias, termuxStorePassword, termuxKeyPassword].any { it == null || it.isBlank() }) {
+    throw new GradleException("TERMUX_TEST_KEY_ALIAS, TERMUX_TEST_STORE_PASSWORD, and TERMUX_TEST_KEY_PASSWORD are required with TERMUX_TEST_KEYSTORE.")
+}
+
+android {
+    namespace "com.termux.agentlauncher"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.termux.agentlauncher"
+        minSdk 24
+        targetSdk 28
+        versionCode 1
+        versionName "0.1.0"
+
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
+    }
+
+    if (hasTermuxSigning) {
+        signingConfigs {
+            termuxTest {
+                storeFile file(termuxKeyStore)
+                keyAlias termuxKeyAlias
+                storePassword termuxStorePassword
+                keyPassword termuxKeyPassword
+            }
+        }
+
+        buildTypes {
+            debug {
+                signingConfig signingConfigs.termuxTest
+            }
+        }
+    }
+}
