@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Termux Agent Launcher</string>
+    <string name="feature_counter_title">Counter Split v0.1</string>
+</resources>

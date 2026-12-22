@@ -20,11 +20,13 @@ android {
         applicationId "com.termux.multisplit"
         minSdk 24
         targetSdk 28
-        versionCode 2
-        versionName "0.2.0"
+        versionCode 3
+        versionName "0.3.0"
 
         manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
     }
+
+    dynamicFeatures = [":feature_demo", ":feature_counter", ":feature_darktheme"]
 
     if (hasTermuxSigning) {
         signingConfigs {
