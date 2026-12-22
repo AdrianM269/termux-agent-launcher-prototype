@@ -2,6 +2,8 @@
 
 A minimal Android companion plug-in prototype for the GitHub pre-release of Termux. Its only UI is a button at the top-right that opens Termux.
 
+The Android application ID is `com.termux.multisplit`; the shared Android user ID remains `com.termux` for Termux plug-in compatibility. Because the earlier `v0.1.0` release used a different application ID (`com.termux.agentlauncher`), Android treats this as a separate app, not an in-place update. Uninstall the earlier prototype app if you do not want both installed.
+
 ## Target and signing
 
 The target is the latest GitHub pre-release found while preparing this prototype: **Termux v0.119.0-beta.3**. Because a Termux plug-in shares the `com.termux` Android user ID, Android requires the plug-in and Termux to have matching signing certificates. The beta APKs are GitHub debug builds signed with Termux's community test key.

@@ -1,4 +1,4 @@
-package com.termux.agentlauncher;
+package com.termux.multisplit;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
