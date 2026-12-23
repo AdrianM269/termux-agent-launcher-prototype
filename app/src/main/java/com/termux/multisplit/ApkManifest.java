@@ -19,12 +19,14 @@ final class ApkManifest {
     static final class Info {
         final String packageName;
         final long versionCode;
+        final String versionName;
         /** Feature split name, or null for a base APK. */
         final String splitName;
 
-        Info(String packageName, long versionCode, String splitName) {
+        Info(String packageName, long versionCode, String versionName, String splitName) {
             this.packageName = packageName;
             this.versionCode = versionCode;
+            this.versionName = versionName;
             this.splitName = splitName == null || splitName.isEmpty() ? null : splitName;
         }
     }
@@ -39,6 +41,7 @@ final class ApkManifest {
     private static final int TYPE_INT_HEX = 0x11;
 
     private static final int ATTR_VERSION_CODE = 0x0101021b;
+    private static final int ATTR_VERSION_NAME = 0x0101021c;
     private static final String ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android";
     private static final int NO_INDEX = -1;
     private static final int MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
@@ -135,6 +138,7 @@ final class ApkManifest {
         String packageName = null;
         String splitName = null;
         Long versionCode = null;
+        String versionName = null;
 
         for (int i = 0; i < attributeCount; i++) {
             int position = attributesPosition + i * attributeSize;
@@ -168,13 +172,16 @@ final class ApkManifest {
                         // Leave as missing; validation below rejects the archive.
                     }
                 }
+            } else if (resourceId == ATTR_VERSION_NAME
+                || (androidAttribute && "versionName".equals(name))) {
+                versionName = stringValue(dataType, rawValueIndex, valueData, strings);
             }
         }
 
         if (packageName == null || packageName.isEmpty() || versionCode == null) {
             throw new IOException("Manifest is missing package or versionCode");
         }
-        return new Info(packageName, versionCode, splitName);
+        return new Info(packageName, versionCode, versionName, splitName);
     }
 
     private static String stringValue(int dataType, int rawValueIndex, int valueData,

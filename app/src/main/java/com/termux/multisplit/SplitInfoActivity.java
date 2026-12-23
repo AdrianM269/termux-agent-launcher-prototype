@@ -1,11 +1,10 @@
 package com.termux.multisplit;
 
 import android.app.Activity;
-import android.content.pm.PackageInfo;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -16,28 +15,25 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Properties;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
 public final class SplitInfoActivity extends Activity {
 
-    private static final String[] SPLIT_NAMES = {
-        "feature_demo",
-        "feature_counter"
-    };
-
-    private static final String[] SPLIT_TITLES = {
-        "Demo Split",
-        "Counter Split"
-    };
-
-    private static final String[] SPLIT_DESCRIPTIONS = {
-        "Launches the demo feature split screen.",
-        "Opens a simple counter test screen."
-    };
+    /** Metadata entry bundled inside each feature split APK. */
+    private static final String SPLIT_INFO_ENTRY = "assets/split_info.properties";
 
     private static final int BACKGROUND = Color.parseColor("#121212");
     private static final int SURFACE = Color.parseColor("#1A1A1A");
     private static final int TEXT = Color.parseColor("#F3F4F6");
     private static final int MUTED = Color.parseColor("#9CA3AF");
-    private static final int ACCENT = Color.parseColor("#4ADE80");
     private static final int BORDER = Color.parseColor("#333333");
 
     @Override
@@ -81,31 +77,25 @@ public final class SplitInfoActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(20), dp(20), dp(20));
 
-        String versionName = "unknown";
-        long versionCode = 0;
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            versionName = info.versionName == null ? "unknown" : info.versionName;
-            versionCode = getVersionCode(info);
-        } catch (Exception ignored) {
-            // Fall back to unknown version labels.
-        }
+        List<SplitDetails> installed = readInstalledSplits();
+        if (installed.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No feature splits installed");
+            empty.setTextColor(MUTED);
+            empty.setTextSize(14f);
+            empty.setPadding(dp(4), dp(4), dp(4), dp(4));
+            content.addView(empty);
+        } else {
+            TextView summary = new TextView(this);
+            summary.setText("Installed splits (" + installed.size() + ")");
+            summary.setTextColor(MUTED);
+            summary.setTextSize(13f);
+            summary.setPadding(dp(4), 0, dp(4), dp(16));
+            content.addView(summary);
 
-        TextView summary = new TextView(this);
-        summary.setText("Termux-Multisplit  v" + versionName + "  (versionCode "
-            + versionCode + ")");
-        summary.setTextColor(MUTED);
-        summary.setTextSize(13f);
-        summary.setPadding(dp(4), 0, dp(4), dp(16));
-        content.addView(summary);
-
-        for (int i = 0; i < SPLIT_NAMES.length; i++) {
-            content.addView(makeSplitCard(
-                SPLIT_TITLES[i],
-                SPLIT_NAMES[i],
-                versionName,
-                SPLIT_DESCRIPTIONS[i],
-                isSplitInstalled(SPLIT_NAMES[i])));
+            for (SplitDetails details : installed) {
+                content.addView(makeSplitCard(details));
+            }
         }
 
         scroll.addView(content, new ScrollView.LayoutParams(
@@ -116,8 +106,55 @@ public final class SplitInfoActivity extends Activity {
         setContentView(page);
     }
 
-    private View makeSplitCard(String titleText, String splitName, String versionName,
-                               String description, boolean installed) {
+    private List<SplitDetails> readInstalledSplits() {
+        List<SplitDetails> result = new ArrayList<>();
+        ApplicationInfo app = getApplicationInfo();
+        String[] names = app.splitNames;
+        String[] dirs = app.splitSourceDirs;
+        if (names == null || dirs == null) {
+            return result;
+        }
+
+        int count = Math.min(names.length, dirs.length);
+        for (int i = 0; i < count; i++) {
+            File splitApk = new File(dirs[i]);
+            SplitDetails details = new SplitDetails();
+            details.splitName = names[i];
+
+            try {
+                ApkManifest.Info manifest = ApkManifest.read(splitApk);
+                details.versionName = manifest.versionName;
+                details.versionCode = manifest.versionCode;
+            } catch (Exception ignored) {
+                // Fall back to the split name without version details.
+            }
+
+            Properties properties = new Properties();
+            try (ZipFile zip = new ZipFile(splitApk)) {
+                ZipEntry entry = zip.getEntry(SPLIT_INFO_ENTRY);
+                if (entry != null) {
+                    try (InputStream input = zip.getInputStream(entry)) {
+                        properties.load(input);
+                    }
+                }
+            } catch (IOException ignored) {
+                // Missing or unreadable metadata falls back to the split name.
+            }
+
+            String fallbackTitle = details.splitName;
+            details.title = properties.getProperty("title", fallbackTitle).trim();
+            if (details.title.isEmpty()) {
+                details.title = fallbackTitle;
+            }
+            details.description = properties.getProperty("description", "").trim();
+            result.add(details);
+        }
+
+        Collections.sort(result, (a, b) -> a.title.compareToIgnoreCase(b.title));
+        return result;
+    }
+
+    private View makeSplitCard(SplitDetails details) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -136,25 +173,25 @@ public final class SplitInfoActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(this);
-        title.setText(titleText);
+        title.setText(details.title);
         title.setTextColor(TEXT);
         title.setTextSize(16f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView status = new TextView(this);
-        status.setText(installed ? "Installed" : "Not installed");
-        status.setTextColor(installed ? ACCENT : MUTED);
-        status.setTextSize(12f);
-        status.setTypeface(Typeface.DEFAULT_BOLD);
-        header.addView(status);
+        TextView version = new TextView(this);
+        version.setText(formatVersion(details));
+        version.setTextColor(MUTED);
+        version.setTextSize(12f);
+        version.setTypeface(Typeface.DEFAULT_BOLD);
+        header.addView(version);
 
         card.addView(header, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView meta = new TextView(this);
-        meta.setText(splitName + "  •  v" + versionName);
+        meta.setText(details.splitName);
         meta.setTextColor(MUTED);
         meta.setTextSize(12f);
         LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(
@@ -162,33 +199,28 @@ public final class SplitInfoActivity extends Activity {
         metaParams.topMargin = dp(4);
         card.addView(meta, metaParams);
 
-        TextView descriptionView = new TextView(this);
-        descriptionView.setText(description);
-        descriptionView.setTextColor(TEXT);
-        descriptionView.setTextSize(14f);
-        LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        descParams.topMargin = dp(10);
-        card.addView(descriptionView, descParams);
+        if (!details.description.isEmpty()) {
+            TextView descriptionView = new TextView(this);
+            descriptionView.setText(details.description);
+            descriptionView.setTextColor(TEXT);
+            descriptionView.setTextSize(14f);
+            LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            descParams.topMargin = dp(10);
+            card.addView(descriptionView, descParams);
+        }
 
         card.setLayoutParams(cardParams);
         return card;
     }
 
-    private boolean isSplitInstalled(String splitName) {
-        String[] splits = getApplicationInfo().splitNames;
-        if (splits != null) {
-            for (String split : splits) {
-                if (splitName.equals(split)) return true;
-            }
+    private String formatVersion(SplitDetails details) {
+        if (details.versionName == null || details.versionName.isEmpty()) {
+            return details.versionCode > 0 ? "v? (" + details.versionCode + ")" : "";
         }
-        return false;
-    }
-
-    private long getVersionCode(PackageInfo packageInfo) {
-        return Build.VERSION.SDK_INT >= 28
-            ? packageInfo.getLongVersionCode()
-            : packageInfo.versionCode;
+        return details.versionCode > 0
+            ? "v" + details.versionName + " (" + details.versionCode + ")"
+            : "v" + details.versionName;
     }
 
     private int dp(int value) {
@@ -213,5 +245,13 @@ public final class SplitInfoActivity extends Activity {
         button.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
         button.setOnClickListener(listener);
         return button;
+    }
+
+    private static final class SplitDetails {
+        String splitName;
+        String title;
+        String description;
+        String versionName;
+        long versionCode;
     }
 }
