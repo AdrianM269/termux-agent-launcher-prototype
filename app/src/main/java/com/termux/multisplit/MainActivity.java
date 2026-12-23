@@ -12,11 +12,18 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,8 +46,12 @@ public final class MainActivity extends Activity {
     private static final int PICK_SPLIT_TO_REMOVE = 1003;
     private static final Pattern VALID_SPLIT_NAME = Pattern.compile("[A-Za-z0-9_.]+");
 
-    private LinearLayout root;
+    private FrameLayout root;
+    private LinearLayout sidebar;
+    private View scrim;
     private TextView statusText;
+    private boolean sidebarOpen;
+
     private boolean packageChangeReceiverRegistered;
     private final BroadcastReceiver packageChangeReceiver = new BroadcastReceiver() {
         @Override
@@ -53,7 +64,7 @@ public final class MainActivity extends Activity {
             } else if (InstallResultReceiver.ACTION_INSTALL_FINISHED.equals(intent.getAction())) {
                 // PackageManager may deliver ACTION_PACKAGE_REPLACED slightly later, which
                 // updates the cached ApplicationInfo and split class loader.
-                statusText.postDelayed(() -> rebuildUI(), 500);
+                root.postDelayed(() -> rebuildUI(), 500);
             }
         }
     };
@@ -62,51 +73,298 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(32, 32, 32, 32);
-
-        statusText = new TextView(this);
-        statusText.setTextSize(14f);
-        root.addView(statusText);
-
-        rebuildUI();
+        root = new FrameLayout(this);
         setContentView(root);
+        rebuildUI();
     }
 
     private void rebuildUI() {
-        while (root.getChildCount() > 1) {
-            root.removeViewAt(1);
+        root.removeAllViews();
+        sidebar = null;
+        scrim = null;
+        statusText = null;
+
+        boolean dark = isSplitInstalled("feature_darktheme");
+        int background = dark ? Color.parseColor("#121212") : Color.parseColor("#F5F6F8");
+        int surface = dark ? Color.parseColor("#1A1A1A") : Color.WHITE;
+        int buttonBg = dark ? Color.parseColor("#252525") : Color.WHITE;
+        int textColor = dark ? Color.parseColor("#F3F4F6") : Color.parseColor("#111827");
+        int mutedColor = dark ? Color.parseColor("#9CA3AF") : Color.parseColor("#6B7280");
+        int borderColor = dark ? Color.parseColor("#333333") : Color.parseColor("#E5E7EB");
+
+        LinearLayout main = new LinearLayout(this);
+        main.setOrientation(LinearLayout.VERTICAL);
+        main.setBackgroundColor(background);
+        main.setLayoutParams(new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        topBar.setBackgroundColor(background);
+
+        topBar.addView(makeIconButton(
+            R.drawable.ic_menu, "Open menu", textColor, v -> toggleSidebar()));
+
+        TextView title = new TextView(this);
+        title.setText("Termux-Multisplit");
+        title.setTextColor(textColor);
+        title.setTextSize(20f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams titleParams =
+            new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        titleParams.setMarginStart(dp(8));
+        topBar.addView(title, titleParams);
+
+        topBar.addView(makeIconButton(
+            R.drawable.ic_terminal, "Open Termux", textColor, v -> launchTermux()));
+
+        main.addView(topBar, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(borderColor);
+        main.addView(divider, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(20), dp(20), dp(20));
+
+        boolean hasFeatureContent = false;
+        if (isSplitInstalled("feature_demo")) {
+            content.addView(makeRoundedButton(
+                "Open Demo Split", buttonBg, textColor, borderColor, buttonParams(),
+                v -> launchSplit("feature_demo",
+                    "com.termux.multisplit.feature_demo.FeatureDemoActivity", "Demo")));
+            hasFeatureContent = true;
         }
-
-        boolean darkInstalled = isSplitInstalled("feature_darktheme");
-
-        if (darkInstalled) {
-            root.setBackgroundColor(Color.parseColor("#1E1E1E"));
-            statusText.setTextColor(Color.WHITE);
-        } else {
-            root.setBackgroundColor(Color.parseColor("#F5F5F5"));
-            statusText.setTextColor(Color.BLACK);
+        if (isSplitInstalled("feature_counter")) {
+            content.addView(makeRoundedButton(
+                "Open Counter Split", buttonBg, textColor, borderColor, buttonParams(),
+                v -> launchSplit("feature_counter",
+                    "com.termux.multisplit.feature_counter.CounterActivity", "Counter")));
+            hasFeatureContent = true;
         }
-
-        root.addView(makeButton("Open Termux", v -> launchTermux()));
-        root.addView(makeButton("Open Demo Split", v -> launchSplit(
-            "feature_demo", "com.termux.multisplit.feature_demo.FeatureDemoActivity", "Demo")));
-        root.addView(makeButton("Open Counter Split", v -> launchSplit(
-            "feature_counter", "com.termux.multisplit.feature_counter.CounterActivity", "Counter")));
-
-        if (darkInstalled) {
+        if (dark) {
             TextView darkLabel = new TextView(this);
             darkLabel.setText("Dark mode active");
-            darkLabel.setTextColor(Color.WHITE);
-            root.addView(darkLabel);
+            darkLabel.setTextColor(textColor);
+            darkLabel.setTextSize(15f);
+            darkLabel.setPadding(dp(4), dp(4), dp(4), dp(4));
+            LinearLayout.LayoutParams darkParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            darkParams.bottomMargin = dp(12);
+            content.addView(darkLabel, darkParams);
+            hasFeatureContent = true;
+        }
+        if (!hasFeatureContent) {
+            TextView empty = new TextView(this);
+            empty.setText("No feature splits installed");
+            empty.setTextColor(mutedColor);
+            empty.setTextSize(14f);
+            empty.setPadding(dp(4), dp(4), dp(4), dp(4));
+            content.addView(empty);
         }
 
-        root.addView(makeButton("Replace Package Set (select base + features)", v -> pickApks(PICK_PACKAGE_SET)));
-        root.addView(makeButton("Install/Update Feature Splits", v -> pickApks(PICK_FEATURE_APKS)));
-        root.addView(makeButton("Remove Split", v -> showRemovePicker()));
+        main.addView(content, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(main);
 
+        scrim = new View(this);
+        scrim.setBackgroundColor(Color.BLACK);
+        scrim.setAlpha(0f);
+        scrim.setVisibility(View.GONE);
+        scrim.setOnClickListener(v -> closeSidebar());
+        root.addView(scrim, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        sidebar = new LinearLayout(this);
+        sidebar.setOrientation(LinearLayout.VERTICAL);
+        sidebar.setBackgroundColor(surface);
+        sidebar.setPadding(dp(20), dp(20), dp(20), dp(20));
+        sidebar.setElevation(dp(8));
+        sidebar.setClickable(true);
+
+        LinearLayout sideHeader = new LinearLayout(this);
+        sideHeader.setOrientation(LinearLayout.HORIZONTAL);
+        sideHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView sideTitle = new TextView(this);
+        sideTitle.setText("Split management");
+        sideTitle.setTextColor(textColor);
+        sideTitle.setTextSize(18f);
+        sideTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        sideHeader.addView(sideTitle, new LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        sideHeader.addView(makeIconButton(
+            R.drawable.ic_close, "Close menu", textColor, v -> closeSidebar()));
+        sidebar.addView(sideHeader, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        View sideSpacer = new View(this);
+        sidebar.addView(sideSpacer, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(16)));
+
+        sidebar.addView(makeRoundedButton(
+            "Update Base Apk", buttonBg, textColor, borderColor, buttonParams(),
+            v -> {
+                closeSidebar();
+                pickApks(PICK_PACKAGE_SET);
+            }));
+        sidebar.addView(makeRoundedButton(
+            "Install/Update Splits", buttonBg, textColor, borderColor, buttonParams(),
+            v -> {
+                closeSidebar();
+                pickApks(PICK_FEATURE_APKS);
+            }));
+        sidebar.addView(makeRoundedButton(
+            "Remove Split", buttonBg, textColor, borderColor, buttonParams(),
+            v -> {
+                closeSidebar();
+                showRemovePicker();
+            }));
+
+        View bottomSpacer = new View(this);
+        sidebar.addView(bottomSpacer, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        statusText = new TextView(this);
+        statusText.setTextSize(12f);
+        statusText.setTextColor(mutedColor);
         refreshStatus();
+        sidebar.addView(statusText, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout.LayoutParams sidebarParams = new FrameLayout.LayoutParams(
+            dp(300), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START);
+        root.addView(sidebar, sidebarParams);
+
+        if (sidebarOpen) {
+            sidebar.setVisibility(View.VISIBLE);
+            scrim.setVisibility(View.VISIBLE);
+            scrim.setAlpha(0.4f);
+        } else {
+            sidebar.setVisibility(View.GONE);
+        }
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private int selectableBackground() {
+        TypedValue value = new TypedValue();
+        if (getTheme().resolveAttribute(
+            android.R.attr.selectableItemBackgroundBorderless, value, true)) {
+            return value.resourceId;
+        }
+        return 0;
+    }
+
+    private ImageButton makeIconButton(int iconRes, String description, int tint,
+                                       View.OnClickListener listener) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(iconRes);
+        button.setContentDescription(description);
+        button.setColorFilter(tint);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        button.setPadding(dp(10), dp(10), dp(10), dp(10));
+        int background = selectableBackground();
+        if (background != 0) {
+            button.setBackgroundResource(background);
+        } else {
+            button.setBackgroundColor(Color.TRANSPARENT);
+        }
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams buttonParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = dp(12);
+        return params;
+    }
+
+    private Button makeRoundedButton(String text, int background, int textColor,
+                                     int strokeColor, LinearLayout.LayoutParams params,
+                                     View.OnClickListener listener) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextSize(15f);
+        button.setTextColor(textColor);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        button.setPadding(dp(18), dp(12), dp(18), dp(12));
+        button.setMinHeight(dp(48));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(background);
+        shape.setCornerRadius(dp(12));
+        shape.setStroke(dp(1), strokeColor);
+        button.setBackground(shape);
+        if (Build.VERSION.SDK_INT >= 21) {
+            button.setStateListAnimator(null);
+        }
+        button.setLayoutParams(params);
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private void toggleSidebar() {
+        if (sidebarOpen) {
+            closeSidebar();
+        } else {
+            openSidebar();
+        }
+    }
+
+    private void openSidebar() {
+        if (sidebar == null || scrim == null || sidebarOpen) {
+            return;
+        }
+        sidebarOpen = true;
+        int width = sidebar.getWidth() > 0 ? sidebar.getWidth() : dp(300);
+        sidebar.setVisibility(View.VISIBLE);
+        sidebar.setTranslationX(-width);
+        scrim.setVisibility(View.VISIBLE);
+        scrim.setAlpha(0f);
+        sidebar.animate().translationX(0f).setDuration(180).start();
+        scrim.animate().alpha(0.4f).setDuration(180).start();
+    }
+
+    private void closeSidebar() {
+        if (sidebar == null || scrim == null || !sidebarOpen) {
+            return;
+        }
+        sidebarOpen = false;
+        final LinearLayout closingSidebar = sidebar;
+        final View closingScrim = scrim;
+        closingSidebar.animate()
+            .translationX(-closingSidebar.getWidth())
+            .setDuration(160)
+            .withEndAction(() -> {
+                if (!sidebarOpen) closingSidebar.setVisibility(View.GONE);
+            })
+            .start();
+        closingScrim.animate()
+            .alpha(0f)
+            .setDuration(160)
+            .withEndAction(() -> {
+                if (!sidebarOpen) closingScrim.setVisibility(View.GONE);
+            })
+            .start();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (sidebarOpen) {
+            closeSidebar();
+            return;
+        }
+        super.onBackPressed();
     }
 
     private boolean isSplitInstalled(String splitName) {
@@ -119,21 +377,16 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private Button makeButton(String text, View.OnClickListener listener) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setOnClickListener(listener);
-        return button;
-    }
-
     private void refreshStatus() {
+        if (statusText == null) return;
         String[] splits = getApplicationInfo().splitNames;
-        StringBuilder status = new StringBuilder("Installed: ");
+        StringBuilder status = new StringBuilder("Installed splits: ");
         if (splits == null || splits.length == 0) {
             status.append("none (base only)");
         } else {
-            for (String split : splits) {
-                status.append(split).append("  ");
+            for (int i = 0; i < splits.length; i++) {
+                if (i > 0) status.append(", ");
+                status.append(splits[i]);
             }
         }
         statusText.setText(status.toString());
