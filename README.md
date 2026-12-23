@@ -27,7 +27,7 @@ For local signed builds that need to install beside the beta, obtain `testkey_un
 ## Install and try
 
 1. Install Termux v0.119.0-beta.3 from the [official GitHub pre-release](https://github.com/termux/termux-app/releases/tag/v0.119.0-beta.3), if that is the intended test environment.
-2. Download the release asset `Termux-Multisplit-v0.9.0.apk` (the base APK) and install it, or download the APK-set ZIP for the full split package set. Confirm Android's installer prompt.
+2. Download the release asset `Termux-Multisplit-v0.9.1.apk` (the base APK) and install it, or download the APK-set ZIP for the full split package set. Confirm Android's installer prompt.
 3. Launch **Termux-Multisplit**. The base app uses a dark theme. The top-left menu icon opens the split-management sidebar; the terminal icon in the top-right launches Termux. Use **Install/Update Splits** in the sidebar to add `feature_demo.apk`, `feature_counter.apk`, and/or `feature_webdroid.apk`. Installed features add their own buttons to the main screen; feature buttons stay hidden otherwise. **Splits Info** in the sidebar lists only installed splits; each split's title, description, and version are read from that split APK itself.
 
 ## WebDroid Browser split
@@ -43,7 +43,7 @@ On Android 13 and newer, foreground-service and restore notifications need notif
 
 ## Import and manage APK sets on Termux
 
-1. Download and extract `Termux-Multisplit-v0.9.0-apk-set.zip` on the device. Keep the four APKs together (`base.apk`, `feature_demo.apk`, `feature_counter.apk`, `feature_webdroid.apk`).
+1. Download and extract `Termux-Multisplit-v0.9.1-apk-set.zip` on the device. Keep the four APKs together (`base.apk`, `feature_demo.apk`, `feature_counter.apk`, `feature_webdroid.apk`).
 2. Open the sidebar (top-left menu icon) in the launcher, tap **Update Base Apk**, and select `base.apk` plus whichever feature APKs you want in the package set. This replaces the installed set; feature splits omitted from the selection are removed.
 3. To add or update features without removing other installed splits, tap **Install/Update Splits** in the sidebar and select one or more feature APKs only. To remove a split, tap **Remove Split** and choose it. The base app cannot be removed through this action.
 
