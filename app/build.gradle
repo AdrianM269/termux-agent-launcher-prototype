@@ -26,7 +26,7 @@ android {
         manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
     }
 
-    dynamicFeatures = [":feature_demo", ":feature_counter", ":feature_webdroid"]
+    dynamicFeatures = [":splits:feature_counter", ":splits:feature_webdroid", ":splits:feature_app_build"]
 
     if (hasTermuxSigning) {
         signingConfigs {

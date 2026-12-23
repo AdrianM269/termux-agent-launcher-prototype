@@ -132,18 +132,18 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(20), dp(20), dp(20), dp(20));
 
         boolean hasFeatureContent = false;
+        if (isSplitInstalled("feature_app_build")) {
+            content.addView(makeRoundedButton(
+                "Open App Build", buttonBg, textColor, borderColor, buttonParams(),
+                v -> launchSplit("feature_app_build",
+                    "com.termux.multisplit.feature_app_build.AppBuildActivity", "App Build")));
+            hasFeatureContent = true;
+        }
         if (isSplitInstalled("feature_webdroid")) {
             content.addView(makeRoundedButton(
                 "Open WebDroid Browser", buttonBg, textColor, borderColor, buttonParams(),
                 v -> launchSplit("feature_webdroid",
                     "io.github.takafu.webdroid.BrowserActivity", "WebDroid")));
-            hasFeatureContent = true;
-        }
-        if (isSplitInstalled("feature_demo")) {
-            content.addView(makeRoundedButton(
-                "Open Demo Split", buttonBg, textColor, borderColor, buttonParams(),
-                v -> launchSplit("feature_demo",
-                    "com.termux.multisplit.feature_demo.FeatureDemoActivity", "Demo")));
             hasFeatureContent = true;
         }
         if (isSplitInstalled("feature_counter")) {

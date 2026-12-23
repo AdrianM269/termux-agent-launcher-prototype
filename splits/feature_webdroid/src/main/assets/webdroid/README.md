@@ -54,7 +54,7 @@ The server is started by the `AutomationService` (a special-use foreground servi
    ```
    which sets the pinned Termux test keystore env vars.
 3. Open the sidebar with the top-left menu icon (left = menu, right = terminal).
-4. **Install/Update Splits** — select one or more feature APKs only (e.g., `feature_demo`, `feature_counter`, `feature_webdroid`). Version codes must match the installed base version code.
+4. **Install/Update Splits** — select one or more feature APKs only (e.g., `feature_counter`, `feature_webdroid`, `feature_app_build`). Version codes must match the installed base version code.
 5. **Open WebDroid Browser** (button appears once `feature_webdroid` is installed). This launches the floating bubble and the HTTP automation server on `http://127.0.0.1:8765`.
 6. Use the client library (`source ~/termux-agent-launcher-prototype/client/browser.sh`) or curl commands to navigate, evaluate JS, take screenshots, run logs, etc.
 7. When needed, grant Termux permissions:

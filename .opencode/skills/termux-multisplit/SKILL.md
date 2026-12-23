@@ -9,7 +9,7 @@ Use this skill when working on the Termux-Multisplit Android project: changing a
 
 ## Project facts
 
-- Repo: `~/termux-agent-launcher-prototype` (origin `https://github.com/AdrianM269/termux-agent-launcher-prototype`, branch `main`).
+- Repo: `~/termux-agent-launcher-prototype` (origin `https://github.com/AdrianM269/termux-multisplit`, branch `main`).
 - App ID: `com.termux.multisplit`; shared Android user ID: `com.termux`.
 - Target test environment: Android 17 (SDK 37), arm64-v8a, Termux v0.119.0-beta.3 from GitHub.
 - Build config: `compileSdk 35`, `minSdk 24`, `targetSdk 28`; JDK 21 works (Gradle source/target 8 warnings are harmless).
@@ -18,11 +18,11 @@ Use this skill when working on the Termux-Multisplit Android project: changing a
   (public untrusted Termux GitHub test key; matching Termux beta builds only).
 - Base module: `app/`.
 - Feature split modules (Android dynamic features):
-  - `feature_demo/` — Demo split, activity `com.termux.multisplit.feature_demo.FeatureDemoActivity`.
-  - `feature_counter/` — Counter split, activity `com.termux.multisplit.feature_counter.CounterActivity`.
-  - `feature_webdroid/` — **WebDroid Browser** split (first useful split), ported from `~/scratchpad/webdroid` / `https://github.com/AdrianM269/webdroid` (MIT, fork of `takafu/webdroid`). Namespace `io.github.takafu.webdroid`, entry activity `io.github.takafu.webdroid.BrowserActivity` (starts services and finishes), HTTP automation server on `127.0.0.1:8765`, floating bubble overlay, remote WebView. Kotlin module (`org.jetbrains.kotlin.android` 2.2.21 declared in root `build.gradle`; feature uses Java/Kotlin 17) with deps `androidx.webkit:webkit:1.8.0`, `org.nanohttpd:nanohttpd:2.3.1`, `com.google.code.gson:gson:2.10.1`. It ships its own Kotlin source, resources, services (`AutomationService` specialUse foreground service, `FloatingBubbleService`), `RestoreReceiver`, and `assets/split_info.properties`; its manifest components merge into the base manifest. Base manifest carries its permissions (INTERNET, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS, SYSTEM_ALERT_WINDOW, legacy storage/MANAGE_EXTERNAL_STORAGE, READ_MEDIA_IMAGES) and `usesCleartextTraffic="true"`.
+  - `splits/feature_counter/` — Counter split, activity `com.termux.multisplit.feature_counter.CounterActivity`.
+  - `splits/feature_app_build/` — App Build split. Menu runs Gradle using the installed Termux toolchain to build the base app, one split from the repo's `splits/` folder at a time, or a standalone repo's `:app`; includes Install Built APK via `PackageInstaller`, a **Select Split Key** button (required for base/splits), and an optional **Select Standalone Key** button (without it standalone builds use Gradle's default debug signing). Selected keystore path/alias/passwords are stored in `app_build_prefs` and passed to Gradle via `TERMUX_TEST_*` env vars plus an init script for standalone repos.
+  - `splits/feature_webdroid/` — **WebDroid Browser** split (first useful split), ported from `~/scratchpad/webdroid` / `https://github.com/AdrianM269/webdroid` (MIT, fork of `takafu/webdroid`). Namespace `io.github.takafu.webdroid`, entry activity `io.github.takafu.webdroid.BrowserActivity` (starts services and finishes), HTTP automation server on `127.0.0.1:8765`, floating bubble overlay, remote WebView. Kotlin module (`org.jetbrains.kotlin.android` 2.2.21 declared in root `build.gradle`; feature uses Java/Kotlin 17) with deps `androidx.webkit:webkit:1.8.0`, `org.nanohttpd:nanohttpd:2.3.1`, `com.google.code.gson:gson:2.10.1`. It ships its own Kotlin source, resources, services (`AutomationService` specialUse foreground service, `FloatingBubbleService`), `RestoreReceiver`, and `assets/split_info.properties`; its manifest components merge into the base manifest. Base manifest carries its permissions (INTERNET, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS, SYSTEM_ALERT_WINDOW, legacy storage/MANAGE_EXTERNAL_STORAGE, READ_MEDIA_IMAGES) and `usesCleartextTraffic="true"`.
 - Base UI is dark-themed by default. Top bar: menu icon left, title, Termux launcher icon right. Sidebar: **Update Base Apk**, **Install/Update Splits**, **Remove Split**, **Splits Info**, plus installed-splits status.
-- Main screen shows only installed feature content: WebDroid/Demo/Counter launch buttons appear only when their split is installed. WebDroid button is **Open WebDroid Browser**.
+- Main screen shows only installed feature content: App Build/WebDroid/Counter launch buttons appear only when their split is installed. WebDroid button is **Open WebDroid Browser**.
 - Splits Info lists only installed splits. Details live in the split APKs:
   - Each split has `src/main/assets/split_info.properties` with `title=` and `description=` (short, 5–7 words).
   - `SplitInfoActivity` reads those properties from the installed split APK (`ApplicationInfo.splitSourceDirs`) and reads versionName/versionCode from the split's own manifest using `ApkManifest`.
@@ -34,7 +34,7 @@ Use this skill when working on the Termux-Multisplit Android project: changing a
   - **Install/Update Splits** = feature APKs only; split version codes must equal installed base version code.
   - **Remove Split** = removes a split from the installed set.
   - **Splits Info** = installed split details.
-- Versioning lives in `app/build.gradle` (`versionCode`, `versionName`); dynamic feature APKs inherit it. Split updates must keep matching version codes across base and splits.
+- Versioning lives in `app/build.gradle` (`versionCode`, `versionName`); dynamic feature APKs inherit it. Split updates must keep matching version codes across base and splits. User preference: do not bump the app version just to add a split unless truly necessary; keep the same version and update the split description/info text instead.
 
 ## Signing environment
 
@@ -53,66 +53,66 @@ On this device, local secrets are kept outside the repo at:
 source ~/.config/opencode/skills/termux-multisplit/local.env
 ```
 
-The keystore is `~/.termux-keystore/termux-testkey.jks`. Never commit the keystore or `local.env` to Git. Without these vars Gradle uses its normal debug key and the APK will not install beside the Termux beta.
+The keystore is `~/.termux-keystore/termux-testkey.jks`. It is the public Termux beta test key and is not bundled in the APK; select it in the App Build menu with **Select Split Key** (base and splits) or **Select Standalone Key**. Never commit `local.env` or a private release key. Without these vars in a manual Gradle build, Gradle uses its normal debug key and the APK will not install beside the Termux beta.
 
 ## Workflow: modify an existing split
 
 1. Edit only the split module unless base behavior also changes:
-   - Code: `feature_<name>/src/main/java/com/termux/multisplit/feature_<name>/...`
-   - Resources: `feature_<name>/src/main/res/...`
-   - Split Info metadata: `feature_<name>/src/main/assets/split_info.properties`
+   - Code: `splits/feature_<name>/src/main/java/...`
+   - Resources: `splits/feature_<name>/src/main/res/...`
+   - Split Info metadata: `splits/feature_<name>/src/main/assets/split_info.properties`
 2. If the split activity class or package is renamed, update:
-   - `feature_<name>/src/main/AndroidManifest.xml`
+   - `splits/feature_<name>/src/main/AndroidManifest.xml`
    - `MainActivity.java` `launchSplit(...)` class name/button label
-3. Bump `versionCode` and `versionName` in `app/build.gradle` for a new package set.
-4. Build base + all splits together (see Build section).
-5. Verify APKs: signature cert, versionCode/versionName, split name, and `assets/split_info.properties` present in each feature APK.
-6. Install on device as a package set (see Install section) and test.
+3. Do not bump `versionCode`/`versionName` unless necessary; keep versions matching across base and splits.
+4. Build just that split individually, e.g. `./gradlew --no-daemon :splits:feature_<name>:assembleDebug` (rebuild base only if base changed).
+5. Verify APK signature cert, versionCode/versionName, split name, and `assets/split_info.properties`.
+6. Install updated package set on device and test (ask the user before controlling the screen).
 
 ## Workflow: add a new split
 
-1. Create `feature_<name>/` (copy an existing feature module or use Android dynamic-feature plugin) with:
+1. Create `splits/feature_<name>/` (copy an existing feature module or use Android dynamic-feature plugin) with:
    - `build.gradle` using `com.android.dynamic-feature` and `implementation project(":app")`
    - `src/main/AndroidManifest.xml` with `<dist:module>` on-demand config and an activity
    - Activity class under `com.termux.multisplit.feature_<name>`
    - `src/main/res/values/strings.xml`
-   - `src/main/assets/split_info.properties` with `title` and 5–7 word `description`
-2. Add `include(":feature_<name>")` to `settings.gradle`.
-3. Add `":feature_<name>"` to `dynamicFeatures = [...]` in `app/build.gradle`.
+   - `src/main/assets/split_info.properties` with `title` and short `description`
+2. Add `include(":splits:feature_<name>")` to `settings.gradle`.
+3. Add `":splits:feature_<name>"` to `dynamicFeatures = [...]` in `app/build.gradle`.
 4. Add UI content/button in `MainActivity.java` gated by `isSplitInstalled(...)`, if the split should be launchable from the main screen.
 5. Update `.github/workflows/build.yml`:
    - Gradle build command
    - APK signature verify loop
    - ZIP asset dictionary / APK list
-6. Update README and release notes/asset naming.
-7. Bump version, build, verify, commit, push, release.
+6. Update README and split info text. Do not bump the app version just for a new split unless necessary.
+7. Build base + the new split individually, verify, commit, push.
 
 ## Workflow: remove a split
 
 1. Remove its UI in `MainActivity.java` if any.
 2. Remove module from `settings.gradle`, `dynamicFeatures` in `app/build.gradle`.
-3. Delete `feature_<name>/` (use `git rm -r`).
+3. Delete `splits/feature_<name>/` (use `git rm -r`).
 4. Remove it from `.github/workflows/build.yml`, README, release ZIP/assets.
-5. Bump version, build base + remaining splits, test, commit/push, replace release.
+5. Build base + remaining splits individually, test, commit/push, replace release if needed.
 
 ## Build
 
 ```sh
 source ~/.config/opencode/skills/termux-multisplit/local.env
 cd ~/termux-agent-launcher-prototype
-./gradlew --no-daemon clean \
-  :app:assembleDebug \
-  :feature_demo:assembleDebug \
-  :feature_counter:assembleDebug \
-  :feature_webdroid:assembleDebug
+# Build individual modules separately (preferred):
+./gradlew --no-daemon :app:assembleDebug
+./gradlew --no-daemon :splits:feature_counter:assembleDebug
+./gradlew --no-daemon :splits:feature_webdroid:assembleDebug
+./gradlew --no-daemon :splits:feature_app_build:assembleDebug
 ```
 
 Outputs:
 
 - `app/build/outputs/apk/debug/app-debug.apk`
-- `feature_demo/build/outputs/apk/debug/feature_demo-debug.apk`
-- `feature_counter/build/outputs/apk/debug/feature_counter-debug.apk`
-- `feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk` (~1.5 MB, includes Kotlin stdlib + AndroidX WebKit/NanoHTTPD/Gson dex and resources)
+- `splits/feature_counter/build/outputs/apk/debug/feature_counter-debug.apk`
+- `splits/feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk` (~1.5 MB, includes Kotlin stdlib + AndroidX WebKit/NanoHTTPD/Gson dex and resources)
+- `splits/feature_app_build/build/outputs/apk/debug/feature_app_build-debug.apk`
 
 If modules were added/removed, adjust the task list.
 
@@ -121,16 +121,16 @@ Verify before installing:
 ```sh
 for apk in \
   app/build/outputs/apk/debug/app-debug.apk \
-  feature_demo/build/outputs/apk/debug/feature_demo-debug.apk \
-  feature_counter/build/outputs/apk/debug/feature_counter-debug.apk \
-  feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk; do
+  splits/feature_counter/build/outputs/apk/debug/feature_counter-debug.apk \
+  splits/feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk \
+  splits/feature_app_build/build/outputs/apk/debug/feature_app_build-debug.apk; do
   echo "=== $apk"
   ~/android-sdk/build-tools/35.0.0/apksigner verify --print-certs "$apk" 2>&1 | grep -E 'DOES NOT|SHA-256 digest'
   ~/android-sdk/build-tools/35.0.0/aapt2 dump badging "$apk" | head -1
 done
-unzip -l feature_demo/build/outputs/apk/debug/feature_demo-debug.apk | grep split_info.properties
-unzip -l feature_counter/build/outputs/apk/debug/feature_counter-debug.apk | grep split_info.properties
-unzip -l feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk | grep split_info.properties
+unzip -l splits/feature_counter/build/outputs/apk/debug/feature_counter-debug.apk | grep split_info.properties
+unzip -l splits/feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk | grep split_info.properties
+unzip -l splits/feature_app_build/build/outputs/apk/debug/feature_app_build-debug.apk | grep split_info.properties
 ```
 
 ## Install and test on device
@@ -154,8 +154,8 @@ out=$(pm install-create -r)
 id=$(echo "$out" | sed -n "s/.*\[\([0-9]*\)\].*/\1/p")
 pm install-write "$id" base.apk base.apk
 pm install-write "$id" split_feature_counter.apk feature_counter.apk
-pm install-write "$id" split_feature_demo.apk feature_demo.apk
 pm install-write "$id" split_feature_webdroid.apk feature_webdroid.apk
+pm install-write "$id" split_feature_app_build.apk feature_app_build.apk
 pm install-commit "$id"
 pm dump com.termux.multisplit | grep -E "versionCode=|splits=" | head -3'
 ```
@@ -189,10 +189,10 @@ Notes:
    ```
 5. Stage release assets under `build/release-vX.Y.Z/`:
    - `Termux-Multisplit-vX.Y.Z.apk`
-   - `Termux-Multisplit-vX.Y.Z-feature_demo.apk`
    - `Termux-Multisplit-vX.Y.Z-feature_counter.apk`
    - `Termux-Multisplit-vX.Y.Z-feature_webdroid.apk`
-   - `Termux-Multisplit-vX.Y.Z-apk-set.zip` containing `base.apk`, `feature_demo.apk`, `feature_counter.apk`, `feature_webdroid.apk`
+   - `Termux-Multisplit-vX.Y.Z-feature_app_build.apk`
+   - `Termux-Multisplit-vX.Y.Z-apk-set.zip` containing `base.apk`, `feature_counter.apk`, `feature_webdroid.apk`, `feature_app_build.apk`
 6. Write release notes in `~/scratchpad/release-notes-vX.Y.Z.md`, including commit hash and test-key warning.
 7. Replace the previous GitHub pre-release (user prefers only the current release):
    ```sh

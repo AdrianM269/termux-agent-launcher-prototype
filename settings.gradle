@@ -16,6 +16,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "TermuxMultiSplit"
 include(":app")
-include(":feature_demo")
-include(":feature_counter")
-include(":feature_webdroid")
+include(":splits:feature_counter")
+include(":splits:feature_webdroid")
+include(":splits:feature_app_build")

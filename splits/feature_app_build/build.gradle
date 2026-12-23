@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace "com.termux.multisplit.feature_demo"
+    namespace "com.termux.multisplit.feature_app_build"
     compileSdk 35
 
     defaultConfig {

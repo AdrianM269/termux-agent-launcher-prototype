@@ -8,7 +8,7 @@ The Android application ID is `com.termux.multisplit`; the shared Android user I
 
 The target is the Termux GitHub pre-release **v0.119.0-beta.3**. Because a Termux plug-in shares the `com.termux` Android user ID, Android requires the plug-in and Termux to have matching signing certificates. The beta APKs are GitHub debug builds signed with Termux's community/test key.
 
-The test keystore is fetched from the pinned Termux tag during the build and is **not stored in this repository**. Termux explicitly labels it untrusted: use it only for local testing with a matching GitHub debug/pre-release Termux build. It is not an official release key. Do not mix this APK with F-Droid, Play Store, or other differently signed Termux installations. Do not uninstall an existing Termux installation to test this without backing up its data first.
+The GitHub Actions workflow fetches the pinned Termux beta test keystore from the Termux tag and signs with it. For in-app builds, choose a signing key from the **App Build** menu; the keystore is not bundled in the APK. Termux explicitly labels this key untrusted: use it only for local testing with a matching GitHub debug/pre-release Termux build. It is not an official release key. Do not mix this APK with F-Droid, Play Store, or other differently signed Termux installations. Do not uninstall an existing Termux installation to test this without backing up its data first.
 
 The checked-in app uses the legacy shared-user-ID pattern from current Termux plug-ins. Android deprecates shared user IDs; this is a compatibility prototype, not an endorsement for a production app.
 
@@ -20,15 +20,19 @@ Requirements: JDK 17, Android SDK Platform 35, Android Build Tools 35.0.0, and n
 ./gradlew assembleDebug
 ```
 
-The base APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions **Build** workflow builds the base, demo, counter, and webdroid feature APKs, signs and verifies all of them with the pinned Termux beta test key, and uploads the base APK plus a ZIP containing `base.apk`, `feature_demo.apk`, `feature_counter.apk`, and `feature_webdroid.apk`. The keystore is downloaded to the runner's temporary directory and is never uploaded.
+The base APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions **Build** workflow builds the base, counter, webdroid, and app-build feature APKs, signs and verifies all of them with the pinned Termux beta test key, and uploads the base APK plus a ZIP containing `base.apk`, `feature_counter.apk`, `feature_webdroid.apk`, and `feature_app_build.apk`. The keystore is downloaded to the runner's temporary directory and is never uploaded.
 
-For local signed builds that need to install beside the beta, obtain `testkey_untrusted.jks` and the debug signing values from the **same pinned upstream tag** (`termux/termux-app` `v0.119.0-beta.3`). Set `TERMUX_TEST_KEYSTORE`, `TERMUX_TEST_KEY_ALIAS`, `TERMUX_TEST_STORE_PASSWORD`, and `TERMUX_TEST_KEY_PASSWORD` in your local environment before running Gradle. Keep the keystore and credentials out of the checkout and Git history. Without these variables, Gradle uses its normal debug key and the APK will not install beside the GitHub beta.
+For local signed builds that need to install beside the beta, obtain `testkey_untrusted.jks` and the debug signing values from the **same pinned upstream tag** (`termux/termux-app` `v0.119.0-beta.3`). Set `TERMUX_TEST_KEYSTORE`, `TERMUX_TEST_KEY_ALIAS`, `TERMUX_TEST_STORE_PASSWORD`, and `TERMUX_TEST_KEY_PASSWORD` in your local environment before running Gradle. Never commit a private release key or its credentials; for in-app builds, select the keystore file and enter its alias/passwords in the App Build menu. Without these variables, Gradle uses its normal debug key and the APK will not install beside the GitHub beta.
 
 ## Install and try
 
 1. Install Termux v0.119.0-beta.3 from the [official GitHub pre-release](https://github.com/termux/termux-app/releases/tag/v0.119.0-beta.3), if that is the intended test environment.
 2. Download the release asset `Termux-Multisplit-v0.9.1.apk` (the base APK) and install it, or download the APK-set ZIP for the full split package set. Confirm Android's installer prompt.
-3. Launch **Termux-Multisplit**. The base app uses a dark theme. The top-left menu icon opens the split-management sidebar; the terminal icon in the top-right launches Termux. Use **Install/Update Splits** in the sidebar to add `feature_demo.apk`, `feature_counter.apk`, and/or `feature_webdroid.apk`. Installed features add their own buttons to the main screen; feature buttons stay hidden otherwise. **Splits Info** in the sidebar lists only installed splits; each split's title, description, and version are read from that split APK itself.
+3. Launch **Termux-Multisplit**. The base app uses a dark theme. The top-left menu icon opens the split-management sidebar; the terminal icon in the top-right launches Termux. Use **Install/Update Splits** in the sidebar to add `feature_counter.apk`, `feature_webdroid.apk`, and/or `feature_app_build.apk`. Installed features add their own buttons to the main screen; feature buttons stay hidden otherwise. **Splits Info** in the sidebar lists only installed splits; each split's title, description, and version are read from that split APK itself.
+
+## App Build split
+
+Split modules live under `splits/` (`splits/feature_counter`, `splits/feature_webdroid`, `splits/feature_app_build`) and can be built one at a time, e.g. `./gradlew :splits:feature_counter:assembleDebug`. `feature_app_build` adds an **App Build** menu that runs Gradle from the installed Termux toolchain. Pick a cloned repository folder, tap **Build Base** (`:app:assembleDebug`), tap the **Build <split>** button for one split from its `splits/` folder, or use **Create Standalone App** (builds `:app:assembleDebug`, e.g. the Split Lab repo). Select a signing key with **Select Split Key** for **Build Base** and the per-split builds, and optionally with **Select Standalone Key** for **Create Standalone App**. Each button opens a keystore file picker (starting in `~/.termux-keystore`) and asks for the key alias, keystore password, and key password; the selection is stored in app preferences and passed to Gradle. If no standalone key is selected, standalone builds use Gradle's normal default debug signing. After a successful build, **Install Built APK** launches the system installer for the produced APK.
 
 ## WebDroid Browser split
 
@@ -43,7 +47,7 @@ On Android 13 and newer, foreground-service and restore notifications need notif
 
 ## Import and manage APK sets on Termux
 
-1. Download and extract `Termux-Multisplit-v0.9.1-apk-set.zip` on the device. Keep the four APKs together (`base.apk`, `feature_demo.apk`, `feature_counter.apk`, `feature_webdroid.apk`).
+1. Download and extract `Termux-Multisplit-v0.9.1-apk-set.zip` on the device. Keep the four APKs together (`base.apk`, `feature_counter.apk`, `feature_webdroid.apk`, `feature_app_build.apk`).
 2. Open the sidebar (top-left menu icon) in the launcher, tap **Update Base Apk**, and select `base.apk` plus whichever feature APKs you want in the package set. This replaces the installed set; feature splits omitted from the selection are removed.
 3. To add or update features without removing other installed splits, tap **Install/Update Splits** in the sidebar and select one or more feature APKs only. To remove a split, tap **Remove Split** and choose it. The base app cannot be removed through this action.
 

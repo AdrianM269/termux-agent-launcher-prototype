@@ -14,16 +14,16 @@ import java.util.zip.ZipFile;
  * PackageManager.getPackageArchiveInfo() rejects split APKs ("Expected base APK, but found
  * split"), so the manifest is parsed directly instead of relying on that API.
  */
-final class ApkManifest {
+public final class ApkManifest {
 
-    static final class Info {
-        final String packageName;
-        final long versionCode;
-        final String versionName;
+    public static final class Info {
+        public final String packageName;
+        public final long versionCode;
+        public final String versionName;
         /** Feature split name, or null for a base APK. */
-        final String splitName;
+        public final String splitName;
 
-        Info(String packageName, long versionCode, String versionName, String splitName) {
+        public Info(String packageName, long versionCode, String versionName, String splitName) {
             this.packageName = packageName;
             this.versionCode = versionCode;
             this.versionName = versionName;
@@ -49,7 +49,7 @@ final class ApkManifest {
     private ApkManifest() {
     }
 
-    static Info read(File apk) throws IOException {
+    public static Info read(File apk) throws IOException {
         try (ZipFile zip = new ZipFile(apk)) {
             ZipEntry entry = zip.getEntry("AndroidManifest.xml");
             if (entry == null) {
