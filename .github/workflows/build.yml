@@ -71,21 +71,58 @@ jobs:
           PY
 
       - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: >-
+          ./gradlew --no-daemon
+          -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          :app:assembleDebug :feature_demo:assembleDebug :feature_counter:assembleDebug
 
       - name: Verify APK signature
         shell: bash
         run: |
           set -euo pipefail
-          apk="app/build/outputs/apk/debug/app-debug.apk"
-          signature="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk")"
-          printf '%s\n' "$signature"
-          grep -Eiq 'Signer #1 certificate SHA-256 digest: b6da01480eefd5fbf2cd3771b8d1021ec791304bdd6c4bf41d3faabad48ee5e1' <<< "$signature"
+          for apk in \
+            app/build/outputs/apk/debug/app-debug.apk \
+            feature_demo/build/outputs/apk/debug/feature_demo-debug.apk \
+            feature_counter/build/outputs/apk/debug/feature_counter-debug.apk; do
+            signature="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk")"
+            printf '%s\n' "$signature"
+            grep -Eiq 'Signer #1 certificate SHA-256 digest: b6da01480eefd5fbf2cd3771b8d1021ec791304bdd6c4bf41d3faabad48ee5e1' <<< "$signature"
+          done
 
-      - name: Upload APK
+      - name: Create test APK-set ZIP
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          apks = {
+              "base.apk": Path("app/build/outputs/apk/debug/app-debug.apk"),
+              "feature_demo.apk": Path("feature_demo/build/outputs/apk/debug/feature_demo-debug.apk"),
+              "feature_counter.apk": Path("feature_counter/build/outputs/apk/debug/feature_counter-debug.apk"),
+          }
+          missing = [str(path) for path in apks.values() if not path.is_file()]
+          if missing:
+              raise SystemExit("Expected APK outputs were not produced: " + ", ".join(missing))
+
+          output = Path("build/termux-agent-launcher-test-apk-set.zip")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+              for name, path in apks.items():
+                  archive.write(path, name)
+          PY
+
+      - name: Upload base APK
         uses: actions/upload-artifact@v4
         with:
           name: termux-agent-launcher-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload test APK-set ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: termux-agent-launcher-test-apk-set
+          path: build/termux-agent-launcher-test-apk-set.zip
           if-no-files-found: error
           retention-days: 7
