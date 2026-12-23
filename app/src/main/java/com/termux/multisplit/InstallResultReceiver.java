@@ -8,6 +8,9 @@ import android.os.Build;
 import android.widget.Toast;
 
 public class InstallResultReceiver extends BroadcastReceiver {
+
+    static final String ACTION_INSTALL_FINISHED = "com.termux.multisplit.INSTALL_FINISHED";
+
     @Override
     public void onReceive(Context context, Intent intent) {
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
@@ -28,9 +31,10 @@ public class InstallResultReceiver extends BroadcastReceiver {
                 Toast.makeText(context, "No confirmation intent received", Toast.LENGTH_LONG).show();
             }
         } else if (status == PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(context, "Install succeeded: " + message, Toast.LENGTH_LONG).show();
-            // Kill process so splits are reloaded on next launch
-            android.os.Process.killProcess(android.os.Process.myPid());
+            Toast.makeText(context, "Package set installed.", Toast.LENGTH_LONG).show();
+            // Keep the app process alive. The system updates the LoadedApk/class loader and
+            // sends ACTION_PACKAGE_REPLACED, then MainActivity refreshes its UI in place.
+            context.sendBroadcast(new Intent(ACTION_INSTALL_FINISHED).setPackage(context.getPackageName()));
         } else {
             Toast.makeText(context, "Install failed (" + status + "): " + message, Toast.LENGTH_LONG).show();
         }

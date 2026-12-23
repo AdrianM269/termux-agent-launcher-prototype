@@ -20,8 +20,8 @@ android {
         applicationId "com.termux.multisplit"
         minSdk 24
         targetSdk 28
-        versionCode 3
-        versionName "0.3.0"
+        versionCode 5
+        versionName "0.5.0"
 
         manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
     }

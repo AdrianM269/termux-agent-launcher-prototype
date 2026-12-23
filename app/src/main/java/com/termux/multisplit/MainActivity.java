@@ -3,8 +3,11 @@ package com.termux.multisplit;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
@@ -38,6 +41,22 @@ public final class MainActivity extends Activity {
 
     private LinearLayout root;
     private TextView statusText;
+    private boolean packageChangeReceiverRegistered;
+    private final BroadcastReceiver packageChangeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_PACKAGE_REPLACED.equals(intent.getAction())) {
+                Uri data = intent.getData();
+                if (data != null && getPackageName().equals(data.getSchemeSpecificPart())) {
+                    rebuildUI();
+                }
+            } else if (InstallResultReceiver.ACTION_INSTALL_FINISHED.equals(intent.getAction())) {
+                // PackageManager may deliver ACTION_PACKAGE_REPLACED slightly later, which
+                // updates the cached ApplicationInfo and split class loader.
+                statusText.postDelayed(() -> rebuildUI(), 500);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -72,9 +91,9 @@ public final class MainActivity extends Activity {
 
         root.addView(makeButton("Open Termux", v -> launchTermux()));
         root.addView(makeButton("Open Demo Split", v -> launchSplit(
-            "com.termux.multisplit.feature_demo.FeatureDemoActivity", "Demo")));
+            "feature_demo", "com.termux.multisplit.feature_demo.FeatureDemoActivity", "Demo")));
         root.addView(makeButton("Open Counter Split", v -> launchSplit(
-            "com.termux.multisplit.feature_counter.CounterActivity", "Counter")));
+            "feature_counter", "com.termux.multisplit.feature_counter.CounterActivity", "Counter")));
 
         if (darkInstalled) {
             TextView darkLabel = new TextView(this);
@@ -133,10 +152,18 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void launchSplit(String activityName, String label) {
+    private void launchSplit(String splitName, String activityName, String label) {
+        if (!isSplitInstalled(splitName)) {
+            Toast.makeText(this, label + " split not installed.", Toast.LENGTH_LONG).show();
+            return;
+        }
         try {
             Intent intent = new Intent();
             intent.setClassName(getPackageName(), activityName);
+            if (intent.resolveActivity(getPackageManager()) == null) {
+                Toast.makeText(this, label + " split not installed.", Toast.LENGTH_LONG).show();
+                return;
+            }
             startActivity(intent);
         } catch (ActivityNotFoundException exception) {
             Toast.makeText(this, label + " split not installed.", Toast.LENGTH_LONG).show();
@@ -198,11 +225,10 @@ public final class MainActivity extends Activity {
             ApkFile base = null;
             Set<String> splitNames = new HashSet<>();
             for (ApkFile apk : apks) {
-                if (apk.packageInfo.applicationInfo == null
-                    || !getPackageName().equals(apk.packageInfo.packageName)) {
+                if (!getPackageName().equals(apk.manifest.packageName)) {
                     throw new IllegalArgumentException("Every APK must belong to " + getPackageName() + ".");
                 }
-                String splitName = getSplitName(apk.packageInfo);
+                String splitName = apk.splitName;
                 if (splitName == null) {
                     if (base != null) throw new IllegalArgumentException("Select exactly one base APK.");
                     base = apk;
@@ -214,9 +240,9 @@ public final class MainActivity extends Activity {
                 }
             }
             if (base == null) throw new IllegalArgumentException("Select a base APK and any feature APKs.");
-            long versionCode = getVersionCode(base.packageInfo);
+            long versionCode = base.manifest.versionCode;
             for (ApkFile apk : apks) {
-                if (getVersionCode(apk.packageInfo) != versionCode) {
+                if (apk.manifest.versionCode != versionCode) {
                     throw new IllegalArgumentException("All APKs must have matching version codes.");
                 }
             }
@@ -263,11 +289,10 @@ public final class MainActivity extends Activity {
             long installedVersion = getVersionCode(getPackageManager().getPackageInfo(getPackageName(), 0));
             Set<String> splitNames = new HashSet<>();
             for (ApkFile apk : selected) {
-                if (apk.packageInfo.applicationInfo == null
-                    || !getPackageName().equals(apk.packageInfo.packageName)) {
+                if (!getPackageName().equals(apk.manifest.packageName)) {
                     throw new IllegalArgumentException("Every APK must belong to " + getPackageName() + ".");
                 }
-                String splitName = getSplitName(apk.packageInfo);
+                String splitName = apk.splitName;
                 if (splitName == null) {
                     throw new IllegalArgumentException("Select feature split APKs, not a base APK.");
                 }
@@ -275,7 +300,7 @@ public final class MainActivity extends Activity {
                 if (!splitNames.add(splitName)) {
                     throw new IllegalArgumentException("Duplicate split: " + splitName);
                 }
-                if (getVersionCode(apk.packageInfo) != installedVersion) {
+                if (apk.manifest.versionCode != installedVersion) {
                     throw new IllegalArgumentException("Feature APK version codes must match the installed base.");
                 }
             }
@@ -299,21 +324,15 @@ public final class MainActivity extends Activity {
                 int count;
                 while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             }
-            PackageInfo packageInfo = getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), 0);
-            if (packageInfo == null || packageInfo.applicationInfo == null) {
+            ApkManifest.Info manifest;
+            try {
+                manifest = ApkManifest.read(file);
+            } catch (Exception exception) {
                 throw new IllegalArgumentException("A selected file is not a readable APK.");
             }
-            apks.add(new ApkFile(file, packageInfo));
+            apks.add(ApkFile.selected(file, manifest));
         }
         return apks;
-    }
-
-    private String getSplitName(PackageInfo packageInfo) {
-        if (Build.VERSION.SDK_INT >= 26 && packageInfo.applicationInfo.splitName != null) {
-            return packageInfo.applicationInfo.splitName;
-        }
-        String[] splitNames = packageInfo.splitNames;
-        return splitNames != null && splitNames.length == 1 ? splitNames[0] : null;
     }
 
     private long getVersionCode(PackageInfo packageInfo) {
@@ -329,7 +348,7 @@ public final class MainActivity extends Activity {
     private List<ApkFile> getInstalledPackageSet(Set<String> replacedSplits) throws Exception {
         ApplicationInfo app = getApplicationInfo();
         List<ApkFile> packageSet = new ArrayList<>();
-        packageSet.add(new ApkFile(new File(app.sourceDir), null));
+        packageSet.add(ApkFile.installed(new File(app.sourceDir), null));
         String[] names = app.splitNames;
         String[] paths = app.splitSourceDirs;
         if (names != null && paths != null) {
@@ -338,7 +357,7 @@ public final class MainActivity extends Activity {
             }
             for (int i = 0; i < names.length; i++) {
                 if (!replacedSplits.contains(names[i])) {
-                    packageSet.add(new ApkFile(new File(paths[i]), null, names[i]));
+                    packageSet.add(ApkFile.installed(new File(paths[i]), names[i]));
                 }
             }
         }
@@ -354,13 +373,13 @@ public final class MainActivity extends Activity {
                 throw new IllegalStateException("Installed split metadata is unavailable.");
             }
             List<ApkFile> packageSet = new ArrayList<>();
-            packageSet.add(new ApkFile(new File(app.sourceDir), null));
+            packageSet.add(ApkFile.installed(new File(app.sourceDir), null));
             boolean found = false;
             for (int i = 0; i < names.length; i++) {
                 if (names[i].equals(splitName)) {
                     found = true;
                 } else {
-                    packageSet.add(new ApkFile(new File(paths[i]), null, names[i]));
+                    packageSet.add(ApkFile.installed(new File(paths[i]), names[i]));
                 }
             }
             if (!found) throw new IllegalArgumentException("That split is no longer installed.");
@@ -375,6 +394,7 @@ public final class MainActivity extends Activity {
         PackageInstaller.SessionParams params =
             new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(getPackageName());
+        params.setDontKillApp(true);
         int sessionId = installer.createSession(params);
         PackageInstaller.Session session = null;
         try {
@@ -382,9 +402,7 @@ public final class MainActivity extends Activity {
             Set<String> writtenSplits = new HashSet<>();
             boolean wroteBase = false;
             for (ApkFile apk : packageSet) {
-                String splitName = apk.packageInfo == null
-                    ? apk.splitNameOverride
-                    : getSplitName(apk.packageInfo);
+                String splitName = apk.splitName;
                 String entryName;
                 if (splitName == null) {
                     if (wroteBase) throw new IllegalArgumentException("Package set contains multiple base APKs.");
@@ -431,6 +449,31 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        if (!packageChangeReceiverRegistered) {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(InstallResultReceiver.ACTION_INSTALL_FINISHED);
+            filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(packageChangeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(packageChangeReceiver, filter);
+            }
+            packageChangeReceiverRegistered = true;
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (packageChangeReceiverRegistered) {
+            unregisterReceiver(packageChangeReceiver);
+            packageChangeReceiverRegistered = false;
+        }
+        super.onStop();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         rebuildUI();
@@ -438,17 +481,21 @@ public final class MainActivity extends Activity {
 
     private static final class ApkFile {
         final File file;
-        final PackageInfo packageInfo;
-        final String splitNameOverride;
+        final ApkManifest.Info manifest;
+        final String splitName;
 
-        ApkFile(File file, PackageInfo packageInfo) {
-            this(file, packageInfo, null);
+        private ApkFile(File file, ApkManifest.Info manifest, String splitName) {
+            this.file = file;
+            this.manifest = manifest;
+            this.splitName = splitName;
         }
 
-        ApkFile(File file, PackageInfo packageInfo, String splitNameOverride) {
-            this.file = file;
-            this.packageInfo = packageInfo;
-            this.splitNameOverride = splitNameOverride;
+        static ApkFile selected(File file, ApkManifest.Info manifest) {
+            return new ApkFile(file, manifest, manifest.splitName);
+        }
+
+        static ApkFile installed(File file, String splitName) {
+            return new ApkFile(file, null, splitName);
         }
     }
 }
