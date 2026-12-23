@@ -1,6 +1,6 @@
 ---
 name: Termux-Multisplit Split Workflow
-description: Modify, build, sign, install, test, and release base app or dynamic-feature split changes for Termux-Multisplit (shared-UID Termux companion app, v0.8.0-era architecture).
+description: Modify, build, sign, install, test, and release base app or dynamic-feature split changes for Termux-Multisplit (shared-UID Termux companion app, v0.9.0-era architecture).
 ---
 
 # Termux-Multisplit Split Workflow
@@ -20,8 +20,9 @@ Use this skill when working on the Termux-Multisplit Android project: changing a
 - Feature split modules (Android dynamic features):
   - `feature_demo/` — Demo split, activity `com.termux.multisplit.feature_demo.FeatureDemoActivity`.
   - `feature_counter/` — Counter split, activity `com.termux.multisplit.feature_counter.CounterActivity`.
+  - `feature_webdroid/` — **WebDroid Browser** split (first useful split), ported from `~/scratchpad/webdroid` / `https://github.com/AdrianM269/webdroid` (MIT, fork of `takafu/webdroid`). Namespace `io.github.takafu.webdroid`, entry activity `io.github.takafu.webdroid.BrowserActivity` (starts services and finishes), HTTP automation server on `127.0.0.1:8765`, floating bubble overlay, remote WebView. Kotlin module (`org.jetbrains.kotlin.android` 2.2.21 declared in root `build.gradle`; feature uses Java/Kotlin 17) with deps `androidx.webkit:webkit:1.8.0`, `org.nanohttpd:nanohttpd:2.3.1`, `com.google.code.gson:gson:2.10.1`. It ships its own Kotlin source, resources, services (`AutomationService` specialUse foreground service, `FloatingBubbleService`), `RestoreReceiver`, and `assets/split_info.properties`; its manifest components merge into the base manifest. Base manifest carries its permissions (INTERNET, FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS, SYSTEM_ALERT_WINDOW, legacy storage/MANAGE_EXTERNAL_STORAGE, READ_MEDIA_IMAGES) and `usesCleartextTraffic="true"`.
 - Base UI is dark-themed by default. Top bar: menu icon left, title, Termux launcher icon right. Sidebar: **Update Base Apk**, **Install/Update Splits**, **Remove Split**, **Splits Info**, plus installed-splits status.
-- Main screen shows only installed feature content: Demo/Counter launch buttons appear only when their split is installed.
+- Main screen shows only installed feature content: WebDroid/Demo/Counter launch buttons appear only when their split is installed. WebDroid button is **Open WebDroid Browser**.
 - Splits Info lists only installed splits. Details live in the split APKs:
   - Each split has `src/main/assets/split_info.properties` with `title=` and `description=` (short, 5–7 words).
   - `SplitInfoActivity` reads those properties from the installed split APK (`ApplicationInfo.splitSourceDirs`) and reads versionName/versionCode from the split's own manifest using `ApkManifest`.
@@ -102,7 +103,8 @@ cd ~/termux-agent-launcher-prototype
 ./gradlew --no-daemon clean \
   :app:assembleDebug \
   :feature_demo:assembleDebug \
-  :feature_counter:assembleDebug
+  :feature_counter:assembleDebug \
+  :feature_webdroid:assembleDebug
 ```
 
 Outputs:
@@ -110,6 +112,7 @@ Outputs:
 - `app/build/outputs/apk/debug/app-debug.apk`
 - `feature_demo/build/outputs/apk/debug/feature_demo-debug.apk`
 - `feature_counter/build/outputs/apk/debug/feature_counter-debug.apk`
+- `feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk` (~1.5 MB, includes Kotlin stdlib + AndroidX WebKit/NanoHTTPD/Gson dex and resources)
 
 If modules were added/removed, adjust the task list.
 
@@ -119,13 +122,15 @@ Verify before installing:
 for apk in \
   app/build/outputs/apk/debug/app-debug.apk \
   feature_demo/build/outputs/apk/debug/feature_demo-debug.apk \
-  feature_counter/build/outputs/apk/debug/feature_counter-debug.apk; do
+  feature_counter/build/outputs/apk/debug/feature_counter-debug.apk \
+  feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk; do
   echo "=== $apk"
   ~/android-sdk/build-tools/35.0.0/apksigner verify --print-certs "$apk" 2>&1 | grep -E 'DOES NOT|SHA-256 digest'
   ~/android-sdk/build-tools/35.0.0/aapt2 dump badging "$apk" | head -1
 done
 unzip -l feature_demo/build/outputs/apk/debug/feature_demo-debug.apk | grep split_info.properties
 unzip -l feature_counter/build/outputs/apk/debug/feature_counter-debug.apk | grep split_info.properties
+unzip -l feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk | grep split_info.properties
 ```
 
 ## Install and test on device
@@ -150,9 +155,18 @@ id=$(echo "$out" | sed -n "s/.*\[\([0-9]*\)\].*/\1/p")
 pm install-write "$id" base.apk base.apk
 pm install-write "$id" split_feature_counter.apk feature_counter.apk
 pm install-write "$id" split_feature_demo.apk feature_demo.apk
+pm install-write "$id" split_feature_webdroid.apk feature_webdroid.apk
 pm install-commit "$id"
 pm dump com.termux.multisplit | grep -E "versionCode=|splits=" | head -3'
 ```
+
+WebDroid split test notes:
+- Grant overlay and storage/notification permissions once before testing:
+  `rish -c 'export PATH=/system/bin:$PATH; appops set com.termux.multisplit SYSTEM_ALERT_WINDOW allow; appops set com.termux.multisplit MANAGE_EXTERNAL_STORAGE allow; pm grant com.termux.multisplit android.permission.READ_EXTERNAL_STORAGE; pm grant com.termux.multisplit android.permission.WRITE_EXTERNAL_STORAGE; pm grant com.termux.multisplit android.permission.POST_NOTIFICATIONS'`
+- Launch from the base screen's **Open WebDroid Browser** button (or `am start -n com.termux.multisplit/io.github.takafu.webdroid.BrowserActivity`). It starts both services and finishes immediately; the bubble is a `TYPE_APPLICATION_OVERLAY` window.
+- The HTTP API is directly reachable from Termux on the same device: `curl http://127.0.0.1:8765/health`, `/ping`, `/navigate`, `/snapshot`, `/eval`, `/screenshot`, `/logs`, `/bubble/state`, etc. No `adb reverse` needed when curling from Termux itself.
+- WebDroid services use `START_STICKY`; after `am force-stop` + `am start MainActivity`, they can restart and show the overlay on top. Use `am stopservice -n com.termux.multisplit/io.github.takafu.webdroid.AutomationService` and `...FloatingBubbleService` before clean UI dumps.
+- Base manifest allows cleartext (`usesCleartextTraffic=true`) for `http://localhost` workspace previews; WebDroid targetSdk 28 matches the base.
 
 Notes:
 - `Update Base Apk` in the app replaces the package set with base + selected feature APKs; omitted splits are removed. Select all desired splits to keep them.
@@ -177,7 +191,8 @@ Notes:
    - `Termux-Multisplit-vX.Y.Z.apk`
    - `Termux-Multisplit-vX.Y.Z-feature_demo.apk`
    - `Termux-Multisplit-vX.Y.Z-feature_counter.apk`
-   - `Termux-Multisplit-vX.Y.Z-apk-set.zip` containing `base.apk`, `feature_demo.apk`, `feature_counter.apk`
+   - `Termux-Multisplit-vX.Y.Z-feature_webdroid.apk`
+   - `Termux-Multisplit-vX.Y.Z-apk-set.zip` containing `base.apk`, `feature_demo.apk`, `feature_counter.apk`, `feature_webdroid.apk`
 6. Write release notes in `~/scratchpad/release-notes-vX.Y.Z.md`, including commit hash and test-key warning.
 7. Replace the previous GitHub pre-release (user prefers only the current release):
    ```sh

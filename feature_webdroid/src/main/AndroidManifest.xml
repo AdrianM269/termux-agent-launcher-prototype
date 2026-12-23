@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:dist="http://schemas.android.com/apk/distribution">
+
+    <dist:module
+        dist:instant="false"
+        dist:title="@string/app_name">
+        <dist:delivery>
+            <dist:on-demand />
+        </dist:delivery>
+        <dist:fusing dist:include="true" />
+    </dist:module>
+
+    <application>
+        <activity
+            android:name="io.github.takafu.webdroid.BrowserActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize" />
+
+        <activity
+            android:name="io.github.takafu.webdroid.AuthDialogActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize"
+            android:excludeFromRecents="true" />
+
+        <service
+            android:name="io.github.takafu.webdroid.AutomationService"
+            android:exported="false"
+            android:enabled="true"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Browser automation HTTP server" />
+        </service>
+
+        <service
+            android:name="io.github.takafu.webdroid.FloatingBubbleService"
+            android:exported="false"
+            android:enabled="true" />
+
+        <receiver
+            android:name="io.github.takafu.webdroid.RestoreReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="io.github.takafu.webdroid.RESTORE_OVERLAYS" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

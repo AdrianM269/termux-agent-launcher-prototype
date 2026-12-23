@@ -20,19 +20,30 @@ Requirements: JDK 17, Android SDK Platform 35, Android Build Tools 35.0.0, and n
 ./gradlew assembleDebug
 ```
 
-The base APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions **Build** workflow builds the base, demo, and counter feature APKs, signs and verifies all of them with the pinned Termux beta test key, and uploads the base APK plus a ZIP containing `base.apk`, `feature_demo.apk`, and `feature_counter.apk`. The keystore is downloaded to the runner's temporary directory and is never uploaded.
+The base APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions **Build** workflow builds the base, demo, counter, and webdroid feature APKs, signs and verifies all of them with the pinned Termux beta test key, and uploads the base APK plus a ZIP containing `base.apk`, `feature_demo.apk`, `feature_counter.apk`, and `feature_webdroid.apk`. The keystore is downloaded to the runner's temporary directory and is never uploaded.
 
 For local signed builds that need to install beside the beta, obtain `testkey_untrusted.jks` and the debug signing values from the **same pinned upstream tag** (`termux/termux-app` `v0.119.0-beta.3`). Set `TERMUX_TEST_KEYSTORE`, `TERMUX_TEST_KEY_ALIAS`, `TERMUX_TEST_STORE_PASSWORD`, and `TERMUX_TEST_KEY_PASSWORD` in your local environment before running Gradle. Keep the keystore and credentials out of the checkout and Git history. Without these variables, Gradle uses its normal debug key and the APK will not install beside the GitHub beta.
 
 ## Install and try
 
 1. Install Termux v0.119.0-beta.3 from the [official GitHub pre-release](https://github.com/termux/termux-app/releases/tag/v0.119.0-beta.3), if that is the intended test environment.
-2. Download the release asset `Termux-Multisplit-v0.8.0.apk` (the base APK) and install it, or download the APK-set ZIP for the full split package set. Confirm Android's installer prompt.
-3. Launch **Termux-Multisplit**. The base app uses a dark theme. The top-left menu icon opens the split-management sidebar; the terminal icon in the top-right launches Termux. Use **Install/Update Splits** in the sidebar to add `feature_demo.apk` and/or `feature_counter.apk`. Installed features add their own buttons to the main screen; feature buttons stay hidden otherwise. **Splits Info** in the sidebar lists only installed splits; each split's title, description, and version are read from that split APK itself.
+2. Download the release asset `Termux-Multisplit-v0.9.0.apk` (the base APK) and install it, or download the APK-set ZIP for the full split package set. Confirm Android's installer prompt.
+3. Launch **Termux-Multisplit**. The base app uses a dark theme. The top-left menu icon opens the split-management sidebar; the terminal icon in the top-right launches Termux. Use **Install/Update Splits** in the sidebar to add `feature_demo.apk`, `feature_counter.apk`, and/or `feature_webdroid.apk`. Installed features add their own buttons to the main screen; feature buttons stay hidden otherwise. **Splits Info** in the sidebar lists only installed splits; each split's title, description, and version are read from that split APK itself.
+
+## WebDroid Browser split
+
+`feature_webdroid` packages the **WebDroid** browser automation app (ported from `AdrianM269/webdroid`, MIT; a fork of `takafu/webdroid`) as an on-demand dynamic feature split. Like every split, its title and description live inside the split APK at `assets/split_info.properties`, and its version comes from its own manifest. Its HTTP control API is the upstream WebDroid API.
+
+1. Install or update `feature_webdroid.apk` with the matching base version code via **Install/Update Splits**, or install the full APK set.
+2. Tap **Open WebDroid Browser** on the main screen. This starts the floating browser bubble and the automation HTTP server on `http://127.0.0.1:8765`. Termux runs in the same device network namespace, so it can call `http://127.0.0.1:8765` directly without `adb reverse`.
+3. Grant **Display over other apps** to Termux-Multisplit for the floating bubble (Settings → Apps → Termux-Multisplit → Display over other apps, or `appops set com.termux.multisplit SYSTEM_ALERT_WINDOW allow` with adb/root). The HTTP API still responds if the bubble cannot be shown.
+4. Check it from Termux: `curl http://127.0.0.1:8765/health`, then e.g. `curl -X POST http://127.0.0.1:8765/navigate -H 'Content-Type: application/json' -d '{"url":"https://example.com"}'` followed by `/snapshot`, `/screenshot`, `/html`, `/eval`, or `/logs`.
+
+On Android 13 and newer, foreground-service and restore notifications need notification permission (`pm grant com.termux.multisplit android.permission.POST_NOTIFICATIONS`); the automation API works without it. The base manifest allows cleartext traffic so WebDroid can load local HTTP previews (for example a loopback server started in Termux).
 
 ## Import and manage APK sets on Termux
 
-1. Download and extract `Termux-Multisplit-v0.8.0-apk-set.zip` on the device. Keep the three APKs together (`base.apk`, `feature_demo.apk`, `feature_counter.apk`).
+1. Download and extract `Termux-Multisplit-v0.9.0-apk-set.zip` on the device. Keep the four APKs together (`base.apk`, `feature_demo.apk`, `feature_counter.apk`, `feature_webdroid.apk`).
 2. Open the sidebar (top-left menu icon) in the launcher, tap **Update Base Apk**, and select `base.apk` plus whichever feature APKs you want in the package set. This replaces the installed set; feature splits omitted from the selection are removed.
 3. To add or update features without removing other installed splits, tap **Install/Update Splits** in the sidebar and select one or more feature APKs only. To remove a split, tap **Remove Split** and choose it. The base app cannot be removed through this action.
 

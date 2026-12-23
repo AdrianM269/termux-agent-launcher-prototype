@@ -1,0 +1,34 @@
+plugins {
+    id "com.android.dynamic-feature"
+    id "org.jetbrains.kotlin.android"
+}
+
+android {
+    namespace "io.github.takafu.webdroid"
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 28
+    }
+
+    buildTypes {
+        debug {}
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation project(":app")
+    implementation "androidx.webkit:webkit:1.8.0"
+    implementation "org.nanohttpd:nanohttpd:2.3.1"
+    implementation "com.google.code.gson:gson:2.10.1"
+}

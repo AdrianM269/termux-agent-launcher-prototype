@@ -132,6 +132,13 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(20), dp(20), dp(20), dp(20));
 
         boolean hasFeatureContent = false;
+        if (isSplitInstalled("feature_webdroid")) {
+            content.addView(makeRoundedButton(
+                "Open WebDroid Browser", buttonBg, textColor, borderColor, buttonParams(),
+                v -> launchSplit("feature_webdroid",
+                    "io.github.takafu.webdroid.BrowserActivity", "WebDroid")));
+            hasFeatureContent = true;
+        }
         if (isSplitInstalled("feature_demo")) {
             content.addView(makeRoundedButton(
                 "Open Demo Split", buttonBg, textColor, borderColor, buttonParams(),
