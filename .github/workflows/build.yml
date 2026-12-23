@@ -74,7 +74,7 @@ jobs:
         run: >-
           ./gradlew --no-daemon
           -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/35.0.0/aapt2"
-          :app:assembleDebug :feature_demo:assembleDebug :feature_counter:assembleDebug :feature_darktheme:assembleDebug
+          :app:assembleDebug :feature_demo:assembleDebug :feature_counter:assembleDebug
 
       - name: Verify APK signature
         shell: bash
@@ -83,8 +83,7 @@ jobs:
           for apk in \
             app/build/outputs/apk/debug/app-debug.apk \
             feature_demo/build/outputs/apk/debug/feature_demo-debug.apk \
-            feature_counter/build/outputs/apk/debug/feature_counter-debug.apk \
-            feature_darktheme/build/outputs/apk/debug/feature_darktheme-debug.apk; do
+            feature_counter/build/outputs/apk/debug/feature_counter-debug.apk; do
             signature="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk")"
             printf '%s\n' "$signature"
             grep -Eiq 'Signer #1 certificate SHA-256 digest: b6da01480eefd5fbf2cd3771b8d1021ec791304bdd6c4bf41d3faabad48ee5e1' <<< "$signature"
@@ -100,7 +99,6 @@ jobs:
               "base.apk": Path("app/build/outputs/apk/debug/app-debug.apk"),
               "feature_demo.apk": Path("feature_demo/build/outputs/apk/debug/feature_demo-debug.apk"),
               "feature_counter.apk": Path("feature_counter/build/outputs/apk/debug/feature_counter-debug.apk"),
-              "feature_darktheme.apk": Path("feature_darktheme/build/outputs/apk/debug/feature_darktheme-debug.apk"),
           }
           missing = [str(path) for path in apks.values() if not path.is_file()]
           if missing:

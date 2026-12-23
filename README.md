@@ -20,25 +20,25 @@ Requirements: JDK 17, Android SDK Platform 35, Android Build Tools 35.0.0, and n
 ./gradlew assembleDebug
 ```
 
-The base APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions **Build** workflow builds the base, demo, counter, and dark-theme feature APKs, signs and verifies all of them with the pinned Termux beta test key, and uploads the base APK plus a ZIP containing `base.apk`, `feature_demo.apk`, `feature_counter.apk`, and `feature_darktheme.apk`. The keystore is downloaded to the runner's temporary directory and is never uploaded.
+The base APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions **Build** workflow builds the base, demo, and counter feature APKs, signs and verifies all of them with the pinned Termux beta test key, and uploads the base APK plus a ZIP containing `base.apk`, `feature_demo.apk`, and `feature_counter.apk`. The keystore is downloaded to the runner's temporary directory and is never uploaded.
 
 For local signed builds that need to install beside the beta, obtain `testkey_untrusted.jks` and the debug signing values from the **same pinned upstream tag** (`termux/termux-app` `v0.119.0-beta.3`). Set `TERMUX_TEST_KEYSTORE`, `TERMUX_TEST_KEY_ALIAS`, `TERMUX_TEST_STORE_PASSWORD`, and `TERMUX_TEST_KEY_PASSWORD` in your local environment before running Gradle. Keep the keystore and credentials out of the checkout and Git history. Without these variables, Gradle uses its normal debug key and the APK will not install beside the GitHub beta.
 
 ## Install and try
 
 1. Install Termux v0.119.0-beta.3 from the [official GitHub pre-release](https://github.com/termux/termux-app/releases/tag/v0.119.0-beta.3), if that is the intended test environment.
-2. Download the release asset `Termux-Multisplit-v0.6.0.apk` (the base APK) and install it, or download the APK-set ZIP for the full split package set. Confirm Android's installer prompt.
-3. Launch **Termux-Multisplit**. The top-left menu icon opens the split-management sidebar; the terminal icon in the top-right launches Termux. Use **Install/Update Splits** in the sidebar to add `feature_demo.apk`, `feature_counter.apk`, and/or `feature_darktheme.apk`. Installed features add their own buttons or dark-mode content to the main screen; feature buttons stay hidden otherwise.
+2. Download the release asset `Termux-Multisplit-v0.7.0.apk` (the base APK) and install it, or download the APK-set ZIP for the full split package set. Confirm Android's installer prompt.
+3. Launch **Termux-Multisplit**. The base app uses a dark theme. The top-left menu icon opens the split-management sidebar; the terminal icon in the top-right launches Termux. Use **Install/Update Splits** in the sidebar to add `feature_demo.apk` and/or `feature_counter.apk`. Installed features add their own buttons to the main screen; feature buttons stay hidden otherwise. **Splits Info** in the sidebar shows each split's version and short description.
 
 ## Import and manage APK sets on Termux
 
-1. Download and extract `Termux-Multisplit-v0.6.0-apk-set.zip` on the device. Keep the four APKs together (`base.apk`, `feature_demo.apk`, `feature_counter.apk`, `feature_darktheme.apk`).
+1. Download and extract `Termux-Multisplit-v0.7.0-apk-set.zip` on the device. Keep the three APKs together (`base.apk`, `feature_demo.apk`, `feature_counter.apk`).
 2. Open the sidebar (top-left menu icon) in the launcher, tap **Update Base Apk**, and select `base.apk` plus whichever feature APKs you want in the package set. This replaces the installed set; feature splits omitted from the selection are removed.
 3. To add or update features without removing other installed splits, tap **Install/Update Splits** in the sidebar and select one or more feature APKs only. To remove a split, tap **Remove Split** and choose it. The base app cannot be removed through this action.
 
 The importer reads each APK's binary manifest directly, so split APKs work on Android 17 where `PackageManager.getPackageArchiveInfo()` can return null for splits. It checks the application ID, split names, duplicate splits, and matching version codes before staging the APKs. Feature updates must match the installed base version. When a selected package set has a lower base version, the launcher hands its APK URIs to Android's share sheet instead of the public installer, which does not expose the downgrade flag. Choose a Shizuku-capable installer such as **Install with Options** or **Shizuku package installer**; the selected installer must accept multiple shared APKs, and Shizuku must be running and authorized as that installer requires. The launcher grants the selected app read access to those APKs. That downgrade handoff has not been fully tested on-device, and a compatible signing certificate is still required.
 
-Split import, split removal, dark-theme installation, and process-preserving UI refresh were tested on-device on Android 17 with Termux v0.119.0-beta.3. Android may still restart the process for full package-set replacements or split removals; the activity is restored and refreshes its installed-split state automatically.
+Split import, split removal, and process-preserving UI refresh were tested on-device on Android 17 with Termux v0.119.0-beta.3. Android may still restart the process for full package-set replacements or split removals; the activity is restored and refreshes its installed-split state automatically.
 
 ## Scope and next steps
 

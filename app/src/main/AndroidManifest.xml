@@ -23,6 +23,9 @@
         <activity
             android:name=".SplitPickerActivity"
             android:exported="false" />
+        <activity
+            android:name=".SplitInfoActivity"
+            android:exported="false" />
         <receiver
             android:name=".InstallResultReceiver"
             android:exported="false" />

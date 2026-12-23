@@ -18,4 +18,3 @@ rootProject.name = "TermuxMultiSplit"
 include(":app")
 include(":feature_demo")
 include(":feature_counter")
-include(":feature_darktheme")

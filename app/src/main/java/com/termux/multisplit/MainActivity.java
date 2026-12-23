@@ -84,13 +84,12 @@ public final class MainActivity extends Activity {
         scrim = null;
         statusText = null;
 
-        boolean dark = isSplitInstalled("feature_darktheme");
-        int background = dark ? Color.parseColor("#121212") : Color.parseColor("#F5F6F8");
-        int surface = dark ? Color.parseColor("#1A1A1A") : Color.WHITE;
-        int buttonBg = dark ? Color.parseColor("#252525") : Color.WHITE;
-        int textColor = dark ? Color.parseColor("#F3F4F6") : Color.parseColor("#111827");
-        int mutedColor = dark ? Color.parseColor("#9CA3AF") : Color.parseColor("#6B7280");
-        int borderColor = dark ? Color.parseColor("#333333") : Color.parseColor("#E5E7EB");
+        int background = Color.parseColor("#121212");
+        int surface = Color.parseColor("#1A1A1A");
+        int buttonBg = Color.parseColor("#252525");
+        int textColor = Color.parseColor("#F3F4F6");
+        int mutedColor = Color.parseColor("#9CA3AF");
+        int borderColor = Color.parseColor("#333333");
 
         LinearLayout main = new LinearLayout(this);
         main.setOrientation(LinearLayout.VERTICAL);
@@ -145,18 +144,6 @@ public final class MainActivity extends Activity {
                 "Open Counter Split", buttonBg, textColor, borderColor, buttonParams(),
                 v -> launchSplit("feature_counter",
                     "com.termux.multisplit.feature_counter.CounterActivity", "Counter")));
-            hasFeatureContent = true;
-        }
-        if (dark) {
-            TextView darkLabel = new TextView(this);
-            darkLabel.setText("Dark mode active");
-            darkLabel.setTextColor(textColor);
-            darkLabel.setTextSize(15f);
-            darkLabel.setPadding(dp(4), dp(4), dp(4), dp(4));
-            LinearLayout.LayoutParams darkParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            darkParams.bottomMargin = dp(12);
-            content.addView(darkLabel, darkParams);
             hasFeatureContent = true;
         }
         if (!hasFeatureContent) {
@@ -223,6 +210,12 @@ public final class MainActivity extends Activity {
             v -> {
                 closeSidebar();
                 showRemovePicker();
+            }));
+        sidebar.addView(makeRoundedButton(
+            "Splits Info", buttonBg, textColor, borderColor, buttonParams(),
+            v -> {
+                closeSidebar();
+                startActivity(new Intent(this, SplitInfoActivity.class));
             }));
 
         View bottomSpacer = new View(this);
