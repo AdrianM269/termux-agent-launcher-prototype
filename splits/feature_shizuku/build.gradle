@@ -1,0 +1,21 @@
+plugins {
+    id "com.android.dynamic-feature"
+}
+
+android {
+    namespace "com.termux.multisplit.feature_shizuku"
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 28
+    }
+
+    buildTypes {
+        debug {}
+    }
+}
+
+dependencies {
+    implementation project(":app")
+}

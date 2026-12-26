@@ -22,11 +22,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Runs one Gradle task (a single split module or the standalone app) in Termux. */
+/** Runs Gradle build task(s) for base, one or more split modules, or the standalone app. */
 public final class BuildService extends Service {
     static final String EXTRA_REPO = "repo";
     static final String EXTRA_MODE = "mode";
     static final String EXTRA_SPLIT = "split";
+    static final String EXTRA_SPLITS = "splits";
     static final String MODE_SPLIT = "split";
     static final String MODE_BASE = "base";
     static final String MODE_STANDALONE = "standalone";
@@ -89,13 +90,22 @@ public final class BuildService extends Service {
         String repoPath = intent == null ? null : intent.getStringExtra(EXTRA_REPO);
         String mode = intent == null ? null : intent.getStringExtra(EXTRA_MODE);
         String splitDir = intent == null ? null : intent.getStringExtra(EXTRA_SPLIT);
+        ArrayList<String> splitDirs = intent == null
+            ? null : intent.getStringArrayListExtra(EXTRA_SPLITS);
+        if ((splitDirs == null || splitDirs.isEmpty())
+            && splitDir != null && !splitDir.trim().isEmpty()) {
+            splitDirs = new ArrayList<>();
+            splitDirs.add(splitDir);
+        }
+        final List<String> requestedSplits = splitDirs;
         startForegroundCompat("Starting build...");
         if (BuildState.isRunning() || worker != null && worker.isAlive()) {
             return START_NOT_STICKY;
         }
 
         BuildState.reset("Starting build...");
-        worker = new Thread(() -> runBuild(repoPath, mode, splitDir), "app-build-worker");
+        worker = new Thread(() -> runBuild(repoPath, mode, requestedSplits),
+            "app-build-worker");
         worker.start();
         return START_NOT_STICKY;
     }
@@ -123,8 +133,8 @@ public final class BuildService extends Service {
         }
     }
 
-    private void runBuild(String repoPath, String mode, String splitDir) {
-        String outputPath = "";
+    private void runBuild(String repoPath, String mode, List<String> requestedSplits) {
+        List<String> outputPaths = new ArrayList<>();
         try {
             if (repoPath == null || repoPath.trim().isEmpty()) {
                 throw new IllegalArgumentException("No repository selected.");
@@ -139,31 +149,37 @@ public final class BuildService extends Service {
                 throw new IllegalArgumentException("Repository directory does not exist: " + repo);
             }
 
-            String task;
-            File expectedApk;
-            File outputDir;
+            List<String> tasks = new ArrayList<>();
+            List<File> expectedApks = new ArrayList<>();
+            List<File> outputDirs = new ArrayList<>();
             if (split) {
-                if (splitDir == null || splitDir.trim().isEmpty()) {
+                if (requestedSplits == null || requestedSplits.isEmpty()) {
                     throw new IllegalArgumentException("No split module selected.");
                 }
-                splitDir = splitDir.trim();
-                if (splitDir.startsWith("/") || splitDir.contains("..")) {
-                    throw new IllegalArgumentException("Invalid split module path: " + splitDir);
+                for (String rawSplitDir : requestedSplits) {
+                    if (rawSplitDir == null || rawSplitDir.trim().isEmpty()) {
+                        throw new IllegalArgumentException("No split module selected.");
+                    }
+                    String splitDir = rawSplitDir.trim();
+                    if (splitDir.startsWith("/") || splitDir.contains("..")) {
+                        throw new IllegalArgumentException("Invalid split module path: " + splitDir);
+                    }
+                    File moduleDir = new File(repo, splitDir);
+                    if (!moduleDir.isDirectory()) {
+                        throw new IllegalArgumentException(
+                            "Selected repository has no split module: " + moduleDir);
+                    }
+                    if (!new File(moduleDir, "build.gradle").isFile()
+                        && !new File(moduleDir, "build.gradle.kts").isFile()) {
+                        throw new IllegalArgumentException(
+                            "Split module has no build.gradle: " + moduleDir);
+                    }
+                    String projectPath = ":" + splitDir.replace('/', ':').replace('\\', ':');
+                    tasks.add(projectPath + ":assembleDebug");
+                    File outputDir = new File(moduleDir, "build/outputs/apk/debug");
+                    outputDirs.add(outputDir);
+                    expectedApks.add(new File(outputDir, moduleDir.getName() + "-debug.apk"));
                 }
-                File moduleDir = new File(repo, splitDir);
-                if (!moduleDir.isDirectory()) {
-                    throw new IllegalArgumentException(
-                        "Selected repository has no split module: " + moduleDir);
-                }
-                if (!new File(moduleDir, "build.gradle").isFile()
-                    && !new File(moduleDir, "build.gradle.kts").isFile()) {
-                    throw new IllegalArgumentException(
-                        "Split module has no build.gradle: " + moduleDir);
-                }
-                String projectPath = ":" + splitDir.replace('/', ':').replace('\\', ':');
-                task = projectPath + ":assembleDebug";
-                outputDir = new File(moduleDir, "build/outputs/apk/debug");
-                expectedApk = new File(outputDir, moduleDir.getName() + "-debug.apk");
             } else {
                 File appDir = new File(repo, "app");
                 if (!new File(appDir, "build.gradle").isFile()
@@ -171,9 +187,10 @@ public final class BuildService extends Service {
                     throw new IllegalArgumentException(
                         "Selected repository has no app module: " + appDir);
                 }
-                task = ":app:assembleDebug";
-                outputDir = new File(appDir, "build/outputs/apk/debug");
-                expectedApk = new File(outputDir, "app-debug.apk");
+                tasks.add(":app:assembleDebug");
+                File outputDir = new File(appDir, "build/outputs/apk/debug");
+                outputDirs.add(outputDir);
+                expectedApks.add(new File(outputDir, "app-debug.apk"));
             }
 
             SigningConfigStore.Config signing = resolveSigningConfig(mode);
@@ -187,7 +204,7 @@ public final class BuildService extends Service {
                     "No standalone signing key selected; using Gradle default debug signing.\n\n");
             }
 
-            List<String> command = buildCommand(repo, task, initScript);
+            List<String> command = buildCommand(repo, tasks, initScript);
             StringBuilder printable = new StringBuilder();
             for (String part : command) {
                 if (printable.length() > 0) printable.append(' ');
@@ -218,24 +235,37 @@ public final class BuildService extends Service {
                 return;
             }
 
-            File apk = findBuiltApk(expectedApk, outputDir);
-            if (apk == null) {
-                BuildState.finish(false,
-                    "Build finished but output APK was not found: " + expectedApk, "");
-                return;
+            List<File> builtApks = new ArrayList<>();
+            for (int i = 0; i < expectedApks.size(); i++) {
+                File apk = findBuiltApk(expectedApks.get(i), outputDirs.get(i));
+                if (apk == null) {
+                    BuildState.finish(false,
+                        "Build finished but output APK was not found: " + expectedApks.get(i), "");
+                    return;
+                }
+                builtApks.add(apk);
             }
-            outputPath = apk.getAbsolutePath();
-            BuildState.appendLog("\nAPK: " + outputPath + "\n");
-            BuildState.finish(true,
-                "Build successful: " + apk.getName() + " (" + formatSize(apk.length()) + ")",
-                outputPath);
+            for (File apk : builtApks) {
+                String path = apk.getAbsolutePath();
+                outputPaths.add(path);
+                BuildState.appendLog("\nAPK: " + path + "\n");
+            }
+            String message;
+            if (builtApks.size() == 1) {
+                File apk = builtApks.get(0);
+                message = "Build successful: " + apk.getName()
+                    + " (" + formatSize(apk.length()) + ")";
+            } else {
+                message = "Build successful: " + builtApks.size() + " splits built";
+            }
+            BuildState.finish(true, message, outputPaths);
         } catch (Exception exception) {
             Log.e(TAG, "Build failed", exception);
             BuildState.appendLog("\nERROR: " + exception + "\n");
             BuildState.finish(false,
                 "Build failed: " + (exception.getMessage() == null
                     ? exception.getClass().getSimpleName() : exception.getMessage()),
-                outputPath);
+                "");
         } finally {
             currentProcess = null;
             stopForeground(true);
@@ -243,7 +273,7 @@ public final class BuildService extends Service {
         }
     }
 
-    private List<String> buildCommand(File repo, String task, File initScript) {
+    private List<String> buildCommand(File repo, List<String> tasks, File initScript) {
         List<String> command = new ArrayList<>();
         File gradlew = new File(repo, "gradlew");
         if (gradlew.isFile()) {
@@ -270,7 +300,7 @@ public final class BuildService extends Service {
             command.add(initScript.getAbsolutePath());
         }
         command.add("-Pandroid.aapt2FromMavenOverride=" + TERMUX_PREFIX + "/bin/aapt2");
-        command.add(task);
+        command.addAll(tasks);
         return command;
     }
 

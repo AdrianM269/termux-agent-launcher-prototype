@@ -74,7 +74,16 @@ jobs:
         run: >-
           ./gradlew --no-daemon
           -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/35.0.0/aapt2"
-          :app:assembleDebug :splits:feature_counter:assembleDebug :splits:feature_webdroid:assembleDebug :splits:feature_app_build:assembleDebug
+          :app:assembleDebug
+          :splits:feature_counter:assembleDebug
+          :splits:feature_webdroid:assembleDebug
+          :splits:feature_app_build:assembleDebug
+          :splits:feature_shizuku:assembleDebug
+          :splits:feature_superuser:assembleDebug
+          :splits:feature_secure_settings:assembleDebug
+          :splits:feature_run_command:assembleDebug
+          :splits:feature_nfc:assembleDebug
+          :splits:feature_shortcut:assembleDebug
 
       - name: Verify APK signature
         shell: bash
@@ -84,7 +93,13 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk \
             splits/feature_counter/build/outputs/apk/debug/feature_counter-debug.apk \
             splits/feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk \
-            splits/feature_app_build/build/outputs/apk/debug/feature_app_build-debug.apk; do
+            splits/feature_app_build/build/outputs/apk/debug/feature_app_build-debug.apk \
+            splits/feature_shizuku/build/outputs/apk/debug/feature_shizuku-debug.apk \
+            splits/feature_superuser/build/outputs/apk/debug/feature_superuser-debug.apk \
+            splits/feature_secure_settings/build/outputs/apk/debug/feature_secure_settings-debug.apk \
+            splits/feature_run_command/build/outputs/apk/debug/feature_run_command-debug.apk \
+            splits/feature_nfc/build/outputs/apk/debug/feature_nfc-debug.apk \
+            splits/feature_shortcut/build/outputs/apk/debug/feature_shortcut-debug.apk; do
             signature="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk")"
             printf '%s\n' "$signature"
             grep -Eiq 'Signer #1 certificate SHA-256 digest: b6da01480eefd5fbf2cd3771b8d1021ec791304bdd6c4bf41d3faabad48ee5e1' <<< "$signature"
@@ -101,6 +116,12 @@ jobs:
               "feature_counter.apk": Path("splits/feature_counter/build/outputs/apk/debug/feature_counter-debug.apk"),
               "feature_webdroid.apk": Path("splits/feature_webdroid/build/outputs/apk/debug/feature_webdroid-debug.apk"),
               "feature_app_build.apk": Path("splits/feature_app_build/build/outputs/apk/debug/feature_app_build-debug.apk"),
+              "feature_shizuku.apk": Path("splits/feature_shizuku/build/outputs/apk/debug/feature_shizuku-debug.apk"),
+              "feature_superuser.apk": Path("splits/feature_superuser/build/outputs/apk/debug/feature_superuser-debug.apk"),
+              "feature_secure_settings.apk": Path("splits/feature_secure_settings/build/outputs/apk/debug/feature_secure_settings-debug.apk"),
+              "feature_run_command.apk": Path("splits/feature_run_command/build/outputs/apk/debug/feature_run_command-debug.apk"),
+              "feature_nfc.apk": Path("splits/feature_nfc/build/outputs/apk/debug/feature_nfc-debug.apk"),
+              "feature_shortcut.apk": Path("splits/feature_shortcut/build/outputs/apk/debug/feature_shortcut-debug.apk"),
           }
           missing = [str(path) for path in apks.values() if not path.is_file()]
           if missing:

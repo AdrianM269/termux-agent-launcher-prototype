@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Termux-Multisplit</string>
+    <string name="app_name">Termux:MultiSplit</string>
     <string name="feature_app_build_title">App Build</string>
 </resources>

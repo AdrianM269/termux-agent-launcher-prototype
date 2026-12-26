@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Termux:MultiSplit</string>
+    <string name="feature_nfc_title">NFC</string>
+</resources>

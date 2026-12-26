@@ -14,10 +14,118 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-/** Installs a built APK, assembling the full package set for this app's own base/splits. */
+/** Installs built APK(s), assembling the full package set for this app's own base/splits. */
 final class ApkInstaller {
     private ApkInstaller() {
+    }
+
+    static String install(Context context, List<File> apks) throws Exception {
+        if (apks == null || apks.isEmpty()) {
+            throw new IllegalArgumentException("No built APK available to install.");
+        }
+        if (apks.size() == 1) {
+            return install(context, apks.get(0));
+        }
+
+        List<ApkManifest.Info> infos = new ArrayList<>();
+        String packageName = null;
+        for (File apk : apks) {
+            if (apk == null || !apk.isFile()) {
+                throw new IllegalArgumentException("Built APK not found: " + apk);
+            }
+            ApkManifest.Info info = ApkManifest.read(apk);
+            if (packageName == null) {
+                packageName = info.packageName;
+            } else if (!packageName.equals(info.packageName)) {
+                throw new IllegalArgumentException(
+                    "All selected APKs must belong to the same package.");
+            }
+            infos.add(info);
+        }
+
+        if (!context.getPackageName().equals(packageName)) {
+            throw new IllegalArgumentException(
+                "Only one standalone APK can be installed at a time.");
+        }
+
+        long installedVersion = getVersionCode(context.getPackageManager()
+            .getPackageInfo(context.getPackageName(), 0));
+        File baseApk = null;
+        Map<String, File> newSplits = new LinkedHashMap<>();
+        for (int i = 0; i < infos.size(); i++) {
+            ApkManifest.Info info = infos.get(i);
+            File apk = apks.get(i);
+            if (info.versionCode != installedVersion) {
+                throw new IllegalArgumentException(
+                    (info.splitName == null ? "Base" : "Split") + " version code "
+                        + info.versionCode + " does not match installed version "
+                        + installedVersion + ". Rebuild with the current app version.");
+            }
+            if (info.splitName == null) {
+                baseApk = apk;
+            } else if (newSplits.containsKey(info.splitName)) {
+                throw new IllegalArgumentException(
+                    "Multiple APKs selected for split: " + info.splitName);
+            } else {
+                newSplits.put(info.splitName, apk);
+            }
+        }
+
+        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+            PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(context.getPackageName());
+        params.setDontKillApp(true);
+
+        int sessionId = installer.createSession(params);
+        boolean committed = false;
+        try {
+            PackageInstaller.Session session = installer.openSession(sessionId);
+            try {
+                ApplicationInfo app = context.getApplicationInfo();
+                File baseFile = baseApk != null ? baseApk : new File(app.sourceDir);
+                writeEntry(session, baseFile, "base.apk");
+
+                String[] names = app.splitNames;
+                String[] dirs = app.splitSourceDirs;
+                if (names != null && dirs != null) {
+                    int count = Math.min(names.length, dirs.length);
+                    for (int i = 0; i < count; i++) {
+                        if (!newSplits.containsKey(names[i])) {
+                            writeEntry(session, new File(dirs[i]),
+                                "split_" + names[i] + ".apk");
+                        }
+                    }
+                }
+                for (Map.Entry<String, File> entry : newSplits.entrySet()) {
+                    writeEntry(session, entry.getValue(), "split_" + entry.getKey() + ".apk");
+                }
+
+                Intent callback = new Intent(context, BuildInstallReceiver.class);
+                PendingIntent pendingIntent = PendingIntent.getBroadcast(context, sessionId, callback,
+                    PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                session.commit(pendingIntent.getIntentSender());
+                committed = true;
+            } finally {
+                session.close();
+            }
+        } finally {
+            if (!committed) {
+                try {
+                    installer.abandonSession(sessionId);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        if (baseApk != null) {
+            return "Confirm base install in the system dialog...";
+        }
+        return "Confirm split install in the system dialog...";
     }
 
     static String install(Context context, File apk) throws Exception {

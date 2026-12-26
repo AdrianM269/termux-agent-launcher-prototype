@@ -23,6 +23,16 @@
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <activity
+            android:name=".AssetStudioActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <activity
+            android:name=".MaterialIconsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <activity
             android:name=".KeyPickerActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />

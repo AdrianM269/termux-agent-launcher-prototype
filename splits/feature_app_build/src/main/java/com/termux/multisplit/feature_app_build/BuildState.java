@@ -3,6 +3,9 @@ package com.termux.multisplit.feature_app_build;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Shared in-process state between the build activity, service, and install receiver. */
 final class BuildState {
     static final Object LOCK = new Object();
@@ -14,8 +17,8 @@ final class BuildState {
     private static final String KEY_INSTALL_STATUS = "install_status";
 
     static boolean running;
-    static String status = "Ready";
-    static String outputPath = "";
+    static String status = "";
+    static List<String> outputPaths = new ArrayList<>();
     static String log = "";
 
     static boolean installing;
@@ -34,8 +37,9 @@ final class BuildState {
             prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             if (!loaded && !running && !installing) {
                 loaded = true;
-                status = prefs.getString(KEY_STATUS, "Ready");
-                outputPath = prefs.getString(KEY_OUTPUT, "");
+                status = prefs.getString(KEY_STATUS, "");
+                if ("Ready".equals(status)) status = "";
+                outputPaths = splitOutputs(prefs.getString(KEY_OUTPUT, ""));
                 log = prefs.getString(KEY_LOG, "");
                 installStatus = prefs.getString(KEY_INSTALL_STATUS, "");
             }
@@ -46,17 +50,39 @@ final class BuildState {
         if (prefs == null) return;
         prefs.edit()
             .putString(KEY_STATUS, status)
-            .putString(KEY_OUTPUT, outputPath)
+            .putString(KEY_OUTPUT, joinOutputs(outputPaths))
             .putString(KEY_LOG, log)
             .putString(KEY_INSTALL_STATUS, installStatus)
             .apply();
+    }
+
+    private static String joinOutputs(List<String> paths) {
+        StringBuilder builder = new StringBuilder();
+        if (paths != null) {
+            for (String path : paths) {
+                if (path == null || path.isEmpty()) continue;
+                if (builder.length() > 0) builder.append('\n');
+                builder.append(path);
+            }
+        }
+        return builder.toString();
+    }
+
+    private static List<String> splitOutputs(String raw) {
+        List<String> result = new ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            for (String line : raw.split("\n")) {
+                if (!line.isEmpty()) result.add(line);
+            }
+        }
+        return result;
     }
 
     static void reset(String initialStatus) {
         synchronized (LOCK) {
             running = true;
             status = initialStatus;
-            outputPath = "";
+            outputPaths = new ArrayList<>();
             log = "";
             installStatus = "";
             loaded = true;
@@ -74,10 +100,16 @@ final class BuildState {
     }
 
     static void finish(boolean success, String message, String output) {
+        List<String> outputs = new ArrayList<>();
+        if (output != null && !output.isEmpty()) outputs.add(output);
+        finish(success, message, outputs);
+    }
+
+    static void finish(boolean success, String message, List<String> outputs) {
         synchronized (LOCK) {
             running = false;
             status = message;
-            outputPath = output == null ? "" : output;
+            outputPaths = outputs == null ? new ArrayList<>() : new ArrayList<>(outputs);
             saveLocked();
         }
     }
@@ -90,7 +122,13 @@ final class BuildState {
 
     static String getOutputPath() {
         synchronized (LOCK) {
-            return outputPath;
+            return outputPaths.isEmpty() ? "" : outputPaths.get(0);
+        }
+    }
+
+    static List<String> getOutputPaths() {
+        synchronized (LOCK) {
+            return new ArrayList<>(outputPaths);
         }
     }
 

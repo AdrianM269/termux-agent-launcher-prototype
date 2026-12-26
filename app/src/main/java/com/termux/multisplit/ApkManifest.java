@@ -5,6 +5,11 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -22,12 +27,22 @@ public final class ApkManifest {
         public final String versionName;
         /** Feature split name, or null for a base APK. */
         public final String splitName;
+        /** {@code <uses-permission>} names declared in this APK's manifest, in order. */
+        public final List<String> permissions;
 
         public Info(String packageName, long versionCode, String versionName, String splitName) {
+            this(packageName, versionCode, versionName, splitName, Collections.emptyList());
+        }
+
+        public Info(String packageName, long versionCode, String versionName, String splitName,
+                    List<String> permissions) {
             this.packageName = packageName;
             this.versionCode = versionCode;
             this.versionName = versionName;
             this.splitName = splitName == null || splitName.isEmpty() ? null : splitName;
+            this.permissions = permissions == null || permissions.isEmpty()
+                ? Collections.emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(permissions));
         }
     }
 
@@ -40,6 +55,7 @@ public final class ApkManifest {
     private static final int TYPE_INT_DEC = 0x10;
     private static final int TYPE_INT_HEX = 0x11;
 
+    private static final int ATTR_NAME = 0x01010003;
     private static final int ATTR_VERSION_CODE = 0x0101021b;
     private static final int ATTR_VERSION_NAME = 0x0101021c;
     private static final String ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android";
@@ -85,6 +101,8 @@ public final class ApkManifest {
         int end = (int) fileSize;
         StringPool strings = null;
         int[] resourceIds = new int[0];
+        Info manifestInfo = null;
+        Set<String> permissions = new LinkedHashSet<>();
         int position = fileHeaderSize;
         while (position + 8 <= end) {
             int type = u16(data, position);
@@ -107,11 +125,41 @@ public final class ApkManifest {
                 if (strings == null) {
                     throw new IOException("Missing string pool in manifest");
                 }
-                return parseManifestElement(data, position, headerSize, chunkSize, strings, resourceIds);
+                String elementName = elementName(data, position, headerSize, chunkSize, strings);
+                if ("manifest".equals(elementName)) {
+                    manifestInfo = parseManifestElement(
+                        data, position, headerSize, chunkSize, strings, resourceIds);
+                } else if ("uses-permission".equals(elementName)
+                    || "uses-permission-sdk-23".equals(elementName)) {
+                    String permission = parseAndroidNameAttribute(
+                        data, position, headerSize, chunkSize, strings, resourceIds);
+                    if (permission != null && !permission.isEmpty()) {
+                        permissions.add(permission);
+                    }
+                }
             }
             position += chunkSize;
         }
-        throw new IOException("No manifest element found");
+        if (manifestInfo == null) {
+            throw new IOException("No manifest element found");
+        }
+        if (permissions.isEmpty()) {
+            return manifestInfo;
+        }
+        return new Info(manifestInfo.packageName, manifestInfo.versionCode,
+            manifestInfo.versionName, manifestInfo.splitName, new ArrayList<>(permissions));
+    }
+
+    private static String elementName(byte[] data, int chunkStart, int headerSize,
+                                        int chunkSize, StringPool strings) throws IOException {
+        if (headerSize < 16) {
+            throw new IOException("Invalid XML element header");
+        }
+        int extStart = chunkStart + headerSize;
+        if (extStart + 8 > chunkStart + chunkSize) {
+            throw new IOException("Truncated element header");
+        }
+        return strings.get((int) u32(data, extStart + 4));
     }
 
     private static Info parseManifestElement(byte[] data, int chunkStart, int headerSize,
@@ -182,6 +230,44 @@ public final class ApkManifest {
             throw new IOException("Manifest is missing package or versionCode");
         }
         return new Info(packageName, versionCode, versionName, splitName);
+    }
+
+    private static String parseAndroidNameAttribute(byte[] data, int chunkStart, int headerSize,
+                                                     int chunkSize, StringPool strings,
+                                                     int[] resourceIds) throws IOException {
+        if (headerSize < 16) {
+            throw new IOException("Invalid XML element header");
+        }
+        int extStart = chunkStart + headerSize;
+        int attributeStart = u16(data, extStart + 8);
+        int attributeSize = u16(data, extStart + 10);
+        int attributeCount = u16(data, extStart + 12);
+        if (attributeSize < 20) {
+            throw new IOException("Invalid attribute size");
+        }
+        int attributesPosition = extStart + attributeStart;
+        int chunkEnd = chunkStart + chunkSize;
+        for (int i = 0; i < attributeCount; i++) {
+            int position = attributesPosition + i * attributeSize;
+            if (position + 20 > chunkEnd) {
+                throw new IOException("Truncated attribute");
+            }
+            int namespaceIndex = (int) u32(data, position);
+            int nameIndex = (int) u32(data, position + 4);
+            int rawValueIndex = (int) u32(data, position + 8);
+            int dataType = data[position + 15] & 0xff;
+            int valueData = (int) u32(data, position + 16);
+
+            String name = strings.get(nameIndex);
+            String namespace = strings.getOrNull(namespaceIndex);
+            int resourceId = nameIndex >= 0 && nameIndex < resourceIds.length
+                ? resourceIds[nameIndex] : 0;
+            if (resourceId == ATTR_NAME
+                || (ANDROID_NAMESPACE.equals(namespace) && "name".equals(name))) {
+                return stringValue(dataType, rawValueIndex, valueData, strings);
+            }
+        }
+        return null;
     }
 
     private static String stringValue(int dataType, int rawValueIndex, int valueData,

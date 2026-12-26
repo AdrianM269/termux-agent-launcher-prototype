@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Termux:MultiSplit</string>
+    <string name="feature_secure_settings_title">Secure Settings</string>
+</resources>

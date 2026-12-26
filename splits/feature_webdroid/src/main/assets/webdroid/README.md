@@ -47,7 +47,7 @@ The server is started by the `AutomationService` (a special-use foreground servi
 
 ## Workflow
 
-1. Install the base APK (`Termux-Multisplit-vX.Y.Z.apk`) first.
+1. Install the base APK (`Termux-MultiSplit-vX.Y.Z.apk`) first.
 2. Launch Termux (top-right terminal icon). In Termux run:
    ```sh
    source ~/termux-agent-launcher-prototype/.opencode/skills/termux-multisplit/local.env
